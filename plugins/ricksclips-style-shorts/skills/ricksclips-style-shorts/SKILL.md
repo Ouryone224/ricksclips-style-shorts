@@ -48,6 +48,7 @@ Setup: Node 18+, `cd starter && npm install`, preview with `npx remotion studio`
 
 ### 3. Build the world once
 - Nobody models by hand: every pillar, lamp and tile is a small function (`starter/src/world.ts`). The next video reuses every piece.
+- Colour first: neutral tone mapping (ACES greys painted colours) and no single tint over the whole scene (our rum short's version one had both).
 - Light is the hard part. Lamps must be REAL lights: each one throws a warm pool and a real shadow. Shadows lean violet, never grey or blue-black.
 - When it looks flat, do not ask for tweaks. Ask: "what do they do that we don't?" and measure it.
 - One shared finishing pass: fog only by distance, dust floating in the light, painted textures with 3-5 tones, worn edges, dirt in corners. Nothing flat, nothing plastic.

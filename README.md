@@ -24,7 +24,7 @@ claude plugin install ricksclips-style-shorts@winklore
 ```
 (Inside a Claude Code session you can type the same thing as `/plugin marketplace add ...` and `/plugin install ...`.
 In the Claude desktop app: Code tab, click + next to the prompt box, then Add plugins.)
-Claude shows what the plugin will install before you accept. The files are copied to
+The files are copied to
 `~/.claude/plugins/cache/winklore/ricksclips-style-shorts/` (Windows: `C:\Users\<you>\.claude\plugins\cache\...`).
 
 **Option B - by hand.** Download the ZIP (green Code button), then copy the folder

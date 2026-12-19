@@ -22,6 +22,8 @@ Start every session with:
 
 > The light looks flat. Don't tweak it. Compare with the reference frame and tell me what they are doing that we aren't, with numbers, then do that.
 
+> If colours look grey or everything has one tint: use neutral tone mapping (not ACES, which greys painted colours), a clean warm-white sun and fill, and no single colour preset over the whole scene. Measure again against the reference.
+
 > Make every lamp a real light that throws a warm pool and a real shadow. Shadows lean violet, never grey.
 
 > Add one finishing pass every set uses: fog only by distance and dust floating in the light.
