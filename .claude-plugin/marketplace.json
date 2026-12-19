@@ -1,0 +1,11 @@
+{
+  "name": "winklore",
+  "owner": { "name": "WinkLore" },
+  "plugins": [
+    {
+      "name": "ricksclips-style-shorts",
+      "source": "./plugins/ricksclips-style-shorts",
+      "description": "Make Ricks Clips style animated shorts with Claude: workflow, prompts, measured style numbers, 27-row quality gate, starter project and 3 checks."
+    }
+  ]
+}

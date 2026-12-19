@@ -14,20 +14,33 @@ the measured numbers and the three checks that catch Claude's mistakes before yo
 - `checks/quieto.py` - still-frame meter. `checks/smooth_camera.py` - smooth-camera test. `starter/checks/collisions.ts` - collision check on every frame.
 
 ## Install
-1. Copy the `ricksclips-style-shorts` folder into your Claude skills folder:
-   - Claude Code: `~/.claude/skills/` (Windows: `C:\Users\<you>\.claude\skills\`)
-   - claude.ai: Settings > Capabilities > Skills > upload the zip
-2. Install Node 18+, Python 3 and ffmpeg. Then:
-   ```
-   cd starter
-   npm install
-   npm run preview          # renders out/hook_half.mp4
-   npm run collisions       # NO COLLISIONS
-   pip install numpy opencv-python
-   python ../checks/smooth_camera.py out/hook_half.mp4
-   python ../checks/quieto.py out/hook_half.mp4
-   ```
-3. Tell Claude: "Use the ricksclips-style-shorts skill. My story is: ..."
+The skill lives in `plugins/ricksclips-style-shorts/skills/ricksclips-style-shorts/`.
+
+**Option A - as a plugin (2 commands).** In a terminal with Claude Code installed:
+```
+claude plugin marketplace add WinkLore/ricksclips-style-shorts
+claude plugin install ricksclips-style-shorts@winklore
+```
+(Inside a Claude Code session you can type the same thing as `/plugin marketplace add ...` and `/plugin install ...`.
+In the Claude desktop app: Code tab, click + next to the prompt box, then Add plugins.)
+Claude shows what the plugin will install before you accept. The files are copied to
+`~/.claude/plugins/cache/winklore/ricksclips-style-shorts/` (Windows: `C:\Users\<you>\.claude\plugins\cache\...`).
+
+**Option B - by hand.** Download the ZIP (green Code button), then copy the folder
+`plugins/ricksclips-style-shorts/skills/ricksclips-style-shorts` into `~/.claude/skills/`
+(Windows: `C:\Users\<you>\.claude\skills\`). Claude picks it up without a restart; type `/` to check.
+
+**Then the starter.** Copy the skill's `starter` folder to where you keep your projects (do not edit it inside the plugin cache).
+Install Node 18+, Python 3 and ffmpeg, then in that folder:
+```
+npm install
+npm run preview          # renders out/hook_half.mp4
+npm run collisions       # NO COLLISIONS
+pip install numpy opencv-python
+python <skill folder>/checks/smooth_camera.py out/hook_half.mp4
+python <skill folder>/checks/quieto.py out/hook_half.mp4
+```
+Then tell Claude: "Use the ricksclips-style-shorts skill. My story is: ..."
 
 ## Read this before you start
 The skill gives you the method, the numbers and the tools. It does NOT press a button and give you a finished short.
