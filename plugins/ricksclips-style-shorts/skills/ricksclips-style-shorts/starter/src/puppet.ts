@@ -6,7 +6,7 @@
 //   the pattern slides around it (volume without being 3D). The body turns "like a door".
 // - A fixed glossy highlight ("the shine") is painted on the head, hair and clothes, like the reference.
 import * as THREE from "three";
-import { makeCanvas } from "./anim";
+import { loadTexture, makeCanvas } from "./anim";
 
 export type Face = "calm" | "shock" | "grin" | "angry" | "chew" | "smug";
 export type Pose = {
@@ -20,6 +20,10 @@ export type Pose = {
 export type PuppetOpts = {
   robe: string; trim: string; skin?: string; height?: number; seed?: number;
   hair?: "topknot" | "bald" | "cap"; hairColor?: string; wide?: number;
+  /** Painted art from files instead of the drawing code: assets/cast/<art>_<face>.png (head cards: hat, hair and face drawn
+   *  by the rum short's puppet kit, chin at the bottom, head = half the card width) and assets/cast/<art>_clothes.png (the clothes
+   *  wrapped around the torso). Arms become ink strokes with dark ball hands, like the rum short. `url` maps a file to its URL (staticFile). */
+  art?: string; url?: (file: string) => string;
 };
 
 const INK = "#2b1b24"; // plum ink, never pure black
@@ -142,6 +146,13 @@ function shadowMats(tex: THREE.Texture) {
   };
 }
 
+/** The clothes texture is painted by height on the torso (s = 0 at the bottom of the shirt, 1.28 D at the top): v follows the height, the rounded bottom keeps the shorts. */
+function beanUV(g: THREE.BufferGeometry, D: number) {
+  const P = g.attributes.position, U = g.attributes.uv;
+  for (let i = 0; i < P.count; i++) U.setY(i, Math.max(0, Math.min(1, P.getY(i) / (1.28 * D))));
+  U.needsUpdate = true; return g;
+}
+
 export class Puppet {
   group = new THREE.Group();     // placed on the floor, yaw toward camera every frame
   private card = new THREE.Group();
@@ -149,50 +160,65 @@ export class Puppet {
   private body: THREE.Mesh;
   private arms: { up: THREE.Mesh; lo: THREE.Mesh; hand: THREE.Mesh; pivot: THREE.Group; elbow: THREE.Group }[] = [];
   private faces: Record<string, THREE.Texture> = {};
-  private robeTex: THREE.CanvasTexture;
+  private robeTex: THREE.Texture;
+  private headY: number;
   readonly H: number;
   hand: THREE.Group[] = [];       // attach props here (hand[1] = right hand)
 
   constructor(public o: PuppetOpts) {
     const H = (this.H = o.height ?? 1.7), W = o.wide ?? 1;
     for (const f of ["calm", "shock", "grin", "angry", "chew", "smug"] as Face[]) {
-      const t = new THREE.CanvasTexture(drawHead(f, o)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      const t = o.art ? loadTexture(`cast/${o.art}_${f}.png`, o.url ?? ((x) => x)) : new THREE.CanvasTexture(drawHead(f, o)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
       this.faces[f] = t;
     }
-    const headS = H * 0.42;
+    // Proportions. Drawn puppets: the original card. Art puppets: the rum short's puppet measured in D (head ball = 1 D):
+    // hips at 1.21 D on long stick legs, a slim bean torso 0.73 D wide, chin 1.08 D above the hips, arms 1.12 D, hands 0.16 D.
+    const D = H / 3.25, art = !!o.art;
+    const P = art
+      ? { headS: 2 * D, headY: 1.21 * D + 1.08 * D - 0.06 * D + D, headZ: 0.42 * D, bodyY: 1.21 * D, legH: 1.21 * D, legR: 0.031 * D, legX: 0.13 * D,
+          shY: 2.02 * D, shX: 0.31 * D, up: 0.66 * D, lo: 0.46 * D, armR: 0.031 * D, handR: 0.08 * D }
+      : { headS: H * 0.42, headY: H * 0.74, headZ: 0, bodyY: H * 0.33, legH: H * 0.12, legR: H * 0.016, legX: H * 0.17 * W * 0.4,
+          shY: H * 0.52, shX: H * 0.17 * W * 0.95, up: H * 0.16, lo: H * 0.15, armR: H * 0.034, handR: H * 0.052 };
+    const headS = P.headS;
+    this.headY = P.headY;
     const hm = cardMaterial(this.faces.calm, 0.9);
     this.head = new THREE.Mesh(new THREE.PlaneGeometry(headS, headS), hm);
     const hs = shadowMats(this.faces.calm);
     this.head.customDepthMaterial = hs.depth; this.head.customDistanceMaterial = hs.dist;
-    this.head.position.y = H * 0.74; this.head.castShadow = true; this.head.receiveShadow = true;
+    this.head.position.set(0, this.headY, P.headZ); this.head.castShadow = true; this.head.receiveShadow = true; // art: the head sits in front of the torso top
 
-    this.robeTex = new THREE.CanvasTexture(drawRobe(o));
+    this.robeTex = o.art ? loadTexture(`cast/${o.art}_clothes.png`, o.url ?? ((x) => x)) : new THREE.CanvasTexture(drawRobe(o));
     this.robeTex.colorSpace = THREE.SRGBColorSpace; this.robeTex.wrapS = THREE.RepeatWrapping;
-    // half cylinder facing the camera; the texture shows half of the wrapped robe
+    // half body facing the camera; the texture shows half of the wrapped clothes
     const bodyH = H * 0.46, r = H * 0.17 * W;
-    const geo = new THREE.CylinderGeometry(r * 0.78, r * 1.28, bodyH, 40, 1, true, -Math.PI / 2, Math.PI); // robe flares to the hem
+    // art: the rum bean (solid of revolution, bottom of the shirt at v = 0, the top hidden inside the head at v = 1)
+    const bean = [[0.0, -0.2], [0.17, -0.18], [0.27, -0.12], [0.335, -0.02], [0.362, 0.15], [0.365, 0.4], [0.35, 0.75], [0.31, 1.06], [0.27, 1.28]].map(([rr, y]) => new THREE.Vector2(rr * D * W, y * D));
+    const geo = art ? beanUV(new THREE.LatheGeometry(bean, 40, -Math.PI / 2, Math.PI), D)
+      : new THREE.CylinderGeometry(r * 0.78, r * 1.28, bodyH, 40, 1, true, -Math.PI / 2, Math.PI); // robe flares to the hem
     this.robeTex.repeat.set(0.5, 1);
-    this.body = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: this.robeTex, emissiveMap: this.robeTex, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.12, side: THREE.DoubleSide }));
-    this.body.position.y = H * 0.33; this.body.castShadow = true; this.body.receiveShadow = true;
-    this.body.scale.z = 0.35; // flattened: still a card, not a 3D doll
+    this.body = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: this.robeTex, emissiveMap: this.robeTex, color: o.art ? "#f4d2c2" : "#ffffff", emissive: new THREE.Color(o.art ? "#f4d2c2" : "#ffffff"), emissiveIntensity: o.art ? 0.3 : 0.12, side: THREE.DoubleSide })); // art clothes keep their painted colours, warmed like the rum's skin and cloth shading
+    this.body.position.y = P.bodyY; this.body.castShadow = true; this.body.receiveShadow = true;
+    this.body.scale.z = art ? 0.6 : 0.35; // flattened: still a card, not a 3D doll
 
     // legs: thin ink sticks with small feet, planted on the floor
     const legM = new THREE.MeshLambertMaterial({ color: INK });
     for (const sx of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(H * 0.016, H * 0.016, H * 0.12, 8), legM);
-      leg.position.set(sx * r * 0.4, H * 0.06, 0); leg.castShadow = true; this.card.add(leg);
-      const foot = new THREE.Mesh(new THREE.SphereGeometry(H * 0.035, 12, 8), legM);
-      foot.scale.set(1.5, 0.6, 1); foot.position.set(sx * r * 0.45, H * 0.012, 0.02); foot.castShadow = true; this.card.add(foot);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(P.legR, P.legR, P.legH, 8), legM);
+      leg.position.set(sx * P.legX, P.legH / 2, 0); leg.castShadow = true; this.card.add(leg);
+      const foot = new THREE.Mesh(art ? new THREE.CapsuleGeometry(P.legR * 1.15, 0.16 * D, 4, 8) : new THREE.SphereGeometry(H * 0.035, 12, 8), legM);
+      if (art) { foot.rotation.z = Math.PI / 2; foot.position.set(sx * (P.legX + 0.07 * D), P.legR, 0.02); } // the rum foot: a short hook pointing out
+      else { foot.scale.set(1.5, 0.6, 1); foot.position.set(sx * r * 0.45, H * 0.012, 0.02); }
+      foot.castShadow = true; this.card.add(foot);
     }
     // arms: sleeve (robe colour) + dot hand
-    const sleeve = new THREE.MeshLambertMaterial({ color: o.robe });
-    const skinM = new THREE.MeshLambertMaterial({ color: o.skin ?? "#fbf7f2" });
+    const sleeve = new THREE.MeshLambertMaterial({ color: o.art ? INK : o.robe });             // art: arms are ink strokes
+    const skinM = new THREE.MeshLambertMaterial({ color: o.art ? "#2e1415" : o.skin ?? "#fbf7f2" }); // art: dark ball hands
     for (const sx of [-1, 1]) {
-      const pivot = new THREE.Group(); pivot.position.set(sx * r * 0.95, H * 0.52, 0.03);
-      const up = new THREE.Mesh(new THREE.CapsuleGeometry(H * 0.034, H * 0.13, 4, 10), sleeve); up.position.y = -H * 0.08;
-      const elbow = new THREE.Group(); elbow.position.y = -H * 0.16;
-      const lo = new THREE.Mesh(new THREE.CapsuleGeometry(H * 0.04, H * 0.11, 4, 10), sleeve); lo.position.y = -H * 0.07; // sleeve widens to the cuff
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(H * 0.052, 16, 12), skinM); hand.position.y = -H * 0.15; // round dot hand
+      const pivot = new THREE.Group(); pivot.position.set(sx * P.shX, P.shY, 0.03);
+      const up = new THREE.Mesh(new THREE.CapsuleGeometry(P.armR, art ? P.up : H * 0.13, 4, 10), sleeve); up.position.y = -(art ? P.up / 2 : H * 0.08);
+      const elbow = new THREE.Group(); elbow.position.y = -(art ? P.up : H * 0.16);
+      const lo = new THREE.Mesh(new THREE.CapsuleGeometry(art ? P.armR : H * 0.04, art ? P.lo : H * 0.11, 4, 10), sleeve); lo.position.y = -(art ? P.lo / 2 : H * 0.07); // sleeve widens to the cuff
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(P.handR, 16, 12), skinM); hand.position.y = -(art ? P.lo : H * 0.15); // round dot hand
       const hg = new THREE.Group(); hg.position.copy(hand.position);
       for (const m of [up, lo, hand]) m.castShadow = true;
       elbow.add(lo, hand, hg); pivot.add(up, elbow); this.card.add(pivot);
@@ -203,13 +229,13 @@ export class Puppet {
     const ink = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
     const hull = (m: THREE.Mesh, k: number) => { const o = new THREE.Mesh(m.geometry, ink); o.scale.setScalar(k); m.add(o); };
     hull(this.body, 1.05);
-    for (const a of this.arms) { hull(a.up, 1.18); hull(a.lo, 1.18); hull(a.hand, 1.14); }
+    if (!this.o.art) for (const a of this.arms) { hull(a.up, 1.18); hull(a.lo, 1.18); hull(a.hand, 1.14); } // art arms are ink already
     this.group.add(this.card);
   }
 
   /** Hands and the actor's size, for the collision check. */
   get handMeshes() { return this.arms.map((a) => a.hand); }
-  get halfWidth() { return this.H * 0.17 * (this.o.wide ?? 1); }
+  get halfWidth() { return (this.o.art ? (this.H / 3.25) * 0.365 : this.H * 0.17) * (this.o.wide ?? 1); }
 
   setFace(f: Face) {
     const m = this.head.material as THREE.MeshLambertMaterial;
@@ -231,7 +257,7 @@ export class Puppet {
     this.card.rotation.x = p.lean ?? 0;
     this.card.scale.set(p.sx ?? 1, p.sy ?? 1, 1);
     this.head.rotation.z = p.headTilt ?? 0;
-    this.head.position.y = this.H * (0.74 - 0.12 * (p.headDrop ?? 0));
+    this.head.position.y = this.headY - this.H * 0.12 * (p.headDrop ?? 0);
     const A = [p.armL ?? [-0.15, -0.1], p.armR ?? [0.15, 0.1]]; // left: negative = outward; right: positive = outward, ~2.8 = overhead
     this.arms.forEach((a, i) => { a.pivot.rotation.z = A[i][0]; a.elbow.rotation.z = A[i][1]; });
   }

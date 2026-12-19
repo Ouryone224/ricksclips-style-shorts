@@ -1,159 +1,158 @@
-// A palace hall built ONCE from small functions. Every piece is reusable for the next short:
-// change the colours and the counts, never rebuild by hand.
-// Reference-style rules baked in:
-// - painted textures with 3-5 tones, joints, worn edges and dirt in the corners: nothing flat or plastic;
-// - lamps are REAL lights: each throws a warm pool and a real shadow; shadows are cool violet, never grey or blue-black;
-// - a closed set: walls never cut off anywhere the camera travels;
-// - one finishing pass shared by every set: fog by distance and dust floating in the light.
+// The ship deck of the rum short, built ONCE: the deck itself is a real export of that set (assets/deck.glb: planks, rails,
+// mast, cannons, barrels, ropes, with its ink outline baked in as an inverted hull), the sky is a panorama of the same world
+// (assets/sky_pano.jpg, a plain afternoon sky with the warship on the horizon), and everything that moves or lights is written
+// here: the sea, the lanterns, the sun.
+// This is the STARTING POINT, on purpose: a first version that works, not a finished look. The prompts in PROMPTS.md
+// take it the rest of the way (colour and tone mapping, light per time of day, the finishing pass of distance haze and dust).
+// - lanterns are REAL lights: each throws a warm pool and a real shadow;
+// - the sea never stops moving;
+// - deck_info.json carries the afternoon light measured in the rum short, the solid pieces (for checks/collisions.ts) and where the lanterns hang.
+// The shot is staged in STAGE coordinates (y up, the camera looks toward -z); STAGE places the deck under it.
 import * as THREE from "three";
-import { hash, makeCanvas } from "./anim";
+import { staticFile } from "remotion";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { hash, loadTexture, makeCanvas, trackAsset } from "./anim";
+import info from "../assets/deck_info.json";
 
-type Paint = { base: string; tones: string[]; kind: "tiles" | "lacquer" | "wood" | "plaster" | "stone"; rep?: [number, number] };
+const INK = "#24120a";
+const url = (f: string) => staticFile(f);
 
-function paintTexture(p: Paint, seed = 1) {
-  const [c, g] = makeCanvas(512, 512);
-  g.fillStyle = p.base; g.fillRect(0, 0, 512, 512);
-  // painted blotches in the given tones (the painterly look)
-  for (let i = 0; i < 220; i++) {
-    g.globalAlpha = 0.06 + 0.08 * hash(seed * 13 + i);
-    g.fillStyle = p.tones[i % p.tones.length];
-    const x = hash(seed + i * 3.1) * 512, y = hash(seed + i * 7.7) * 512, r = 18 + 60 * hash(i * 1.3 + seed);
-    g.beginPath(); g.ellipse(x, y, r, r * (0.4 + hash(i) * 0.6), hash(i * 2) * 3, 0, 7); g.fill();
-  }
-  g.globalAlpha = 1;
-  if (p.kind === "tiles" || p.kind === "stone") {
-    const n = p.kind === "tiles" ? 4 : 3;
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      const s = 512 / n;
-      g.fillStyle = `rgba(${hash(i * 9 + j) > 0.5 ? "255,240,220" : "40,20,30"},${0.04 + 0.06 * hash(i * 5 + j * 3)})`;
-      g.fillRect(i * s, j * s, s, s);
-      // bevelled edge that catches the light + dark joint
-      g.fillStyle = "rgba(255,240,220,0.18)"; g.fillRect(i * s + 4, j * s + 4, s - 8, 5);
-      g.fillStyle = "rgba(30,15,25,0.55)"; g.fillRect(i * s, j * s, s, 4); g.fillRect(i * s, j * s, 4, s);
-    }
-  }
-  if (p.kind === "wood") {
-    g.strokeStyle = "rgba(40,20,10,0.25)"; g.lineWidth = 2;
-    for (let y = 0; y < 512; y += 9) { g.beginPath(); g.moveTo(0, y + 4 * Math.sin(y)); g.bezierCurveTo(170, y + 6, 340, y - 6, 512, y + 3 * Math.cos(y)); g.stroke(); }
-    g.fillStyle = "rgba(20,10,5,0.5)"; for (let y = 0; y < 512; y += 128) g.fillRect(0, y, 512, 4);
-  }
-  if (p.kind === "lacquer") {
-    // glossy streak + worn edges
-    const gr = g.createLinearGradient(0, 0, 512, 0);
-    gr.addColorStop(0.3, "rgba(255,255,255,0)"); gr.addColorStop(0.42, "rgba(255,235,220,0.16)"); gr.addColorStop(0.5, "rgba(255,255,255,0)");
-    g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
-  }
-  // dirt in the bottom and the corners (AO painted)
-  const ao = g.createLinearGradient(0, 512, 0, 380);
-  ao.addColorStop(0, "rgba(30,12,24,0.35)"); ao.addColorStop(1, "rgba(30,12,24,0)");
-  g.fillStyle = ao; g.fillRect(0, 380, 512, 132);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-  if (p.rep) t.repeat.set(p.rep[0], p.rep[1]);
-  return t;
-}
-const mat = (p: Paint, seed = 1, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
-  new THREE.MeshStandardMaterial({ map: paintTexture(p, seed), roughness: p.kind === "lacquer" ? 0.38 : 0.85, metalness: 0, ...extra });
+/** Where the action stands on the deck: stage origin = deck point `at`, stage -z = deck direction `look` (deck metres, x to the bow, z to starboard). */
+export const STAGE = { at: [1.2, -1.0] as [number, number], look: [-1, -0.42] as [number, number] };
 
-const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
-  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; return b;
-};
-
-/** Column: stone base, lacquered shaft, gold bands. */
-function column(x: number, z: number, h: number, red: THREE.Material, gold: THREE.Material, stone: THREE.Material) {
-  const g = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.3, 24), stone); base.position.y = 0.15;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.32, h, 28), red); shaft.position.y = h / 2 + 0.3;
-  g.add(base, shaft);
-  for (const y of [0.55, h - 0.2]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.335, 0.335, 0.12, 28), gold); b.position.y = y; g.add(b); }
-  g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; });
-  g.position.set(x, 0, z); g.userData.solid = "column";
-  return g;
+/** Plain sea: one blue-green with a fine ripple (no painted commas yet: that is one of the fixes the tutorial makes). */
+function seaTexture() {
+  const S = info.light.sea, [c, g] = makeCanvas(1024, 1024);
+  g.fillStyle = "#3f8f9c"; g.fillRect(0, 0, 1024, 1024);
+  g.strokeStyle = "rgba(220,240,240,0.10)"; g.lineWidth = 2;
+  for (let i = 0; i < 900; i++) { const x = hash(i + 5) * 1024, y = hash(i + 77) * 1024, w = 6 + 14 * hash(i * 2.1); g.beginPath(); g.moveTo(x - w, y); g.lineTo(x + w, y); g.stroke(); }
+  const t = new THREE.CanvasTexture(c as HTMLCanvasElement); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  t.repeat.set(500, 500); void S; return t;
 }
 
-/** Lantern = a mesh you can see + a REAL warm light that throws a pool and a shadow. */
-function lantern(x: number, y: number, z: number, scene: THREE.Scene, power = 14) {
-  const g = new THREE.Group();
-  const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.42, 16), new THREE.MeshStandardMaterial({ color: "#ffcf8a", emissive: "#ff9a3c", emissiveIntensity: 2.2, roughness: 0.6 }));
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.26, 0.1, 16), new THREE.MeshStandardMaterial({ color: "#3a1e14" }));
-  cap.position.y = 0.26; g.add(shell, cap);
-  const L = new THREE.PointLight("#ffb066", power, 10, 1.6);
-  L.castShadow = true; L.shadow.mapSize.set(1024, 1024); L.shadow.bias = -0.004; L.shadow.radius = 4;
-  L.position.set(0, -0.05, 0.05); g.add(L);
+/** Sky panorama on a cylinder: column u looks along (cos 2πu, 0, sin 2πu); rows are tan(elevation), exactly how it was captured. */
+function skyCylinder(tex: THREE.Texture, R: number) {
+  const P = info.pano, seg = 160, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= seg; i++) for (const [v, t] of [[0, P.tanBot], [1, P.tanTop]]) {
+    const th = (i / seg) * Math.PI * 2; pos.push(Math.cos(th) * R, t * R, Math.sin(th) * R); uv.push(i / seg, v);
+  }
+  for (let i = 0; i < seg; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false })); // the sky goes through the tone mapping like everything else
+  m.position.set(P.eye[0], P.eye[1], P.eye[2]); m.userData.sky = true; m.frustumCulled = false;
+  return m;
+}
+
+/** Ship lantern of the rum short (iron base and cap, four bars, a glowing glass), hanging from its ring. With `light`: a REAL warm light with a shadow. */
+function shipLantern(scene: THREE.Object3D, x: number, y: number, z: number, light: { power: number; shadow: boolean } | null) {
+  const g = new THREE.Group(), iron = new THREE.MeshStandardMaterial({ color: "#3b3a40", roughness: 0.6, metalness: 0.3 });
+  const glass = new THREE.MeshStandardMaterial({ color: "#ffd27a", emissive: "#ff9a2a", emissiveIntensity: 2.4, roughness: 0.6 });
+  const cyl = (r0: number, r1: number, h: number, m: THREE.Material, yy: number, xx = 0, zz = 0) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, 12), m); o.position.set(xx, yy, zz); o.castShadow = m !== glass; g.add(o); return o; };
+  cyl(0.07, 0.085, 0.03, iron, -0.36); cyl(0.03, 0.08, 0.06, iron, -0.115);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.006, 6, 16), iron); ring.position.y = -0.04; g.add(ring);
+  for (let i = 0; i < 4; i++) cyl(0.005, 0.005, 0.2, iron, -0.245, 0.062 * Math.cos(i * Math.PI / 2 + 0.78), 0.062 * Math.sin(i * Math.PI / 2 + 0.78));
+  cyl(0.058, 0.058, 0.2, glass, -0.245);
   // soft halo (additive sprite) so the lamp glows like a painting
   const [hc, hg] = makeCanvas(128, 128);
   const r = hg.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, "rgba(255,200,130,0.9)"); r.addColorStop(0.35, "rgba(255,150,70,0.25)"); r.addColorStop(1, "rgba(255,120,40,0)");
   hg.fillStyle = r; hg.fillRect(0, 0, 128, 128);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(hc), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  halo.scale.set(1.6, 1.6, 1); g.add(halo);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(hc as HTMLCanvasElement), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  halo.scale.set(1.3, 1.3, 1); halo.position.y = -0.245; g.add(halo);
+  let L: THREE.PointLight | null = null;
+  if (light) {
+    L = new THREE.PointLight("#ffb066", light.power, 9, 1.6); L.position.set(0, -0.245, 0.05);
+    if (light.shadow) { L.castShadow = true; L.shadow.mapSize.set(1024, 1024); L.shadow.bias = -0.004; L.shadow.radius = 4; }
+    g.add(L);
+  }
   g.position.set(x, y, z); scene.add(g);
-  return L;
+  return { g, L };
 }
 
-export function buildHall() {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#2c1a26");
-  scene.fog = new THREE.Fog("#3b2432", 9, 24); // haze ONLY by distance
-
-  const floorM = mat({ base: "#8a5a3c", tones: ["#a06a44", "#6e4430", "#b98a5c", "#5a3424"], kind: "tiles", rep: [6, 5] }, 2);
-  const redM = mat({ base: "#8a2019", tones: ["#a8301f", "#5e1410", "#b8462e"], kind: "lacquer", rep: [1, 2] }, 3);
-  const wallM = mat({ base: "#5e2320", tones: ["#74302a", "#461816", "#86402e", "#3a1c22"], kind: "plaster", rep: [3, 1] }, 4);
-  const goldM = new THREE.MeshStandardMaterial({ color: "#d9a441", roughness: 0.35, metalness: 0.6 });
-  const stoneM = mat({ base: "#9a8a78", tones: ["#b3a18a", "#7a6a5c", "#c8b8a0"], kind: "stone" }, 5);
-  const woodM = mat({ base: "#5a3020", tones: ["#6e3a24", "#42221a", "#7a4a2e"], kind: "wood" }, 6);
-
-  // floor + closed room (back, sides, ceiling beams): no wall ever ends inside the camera path
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 14), floorM); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-  scene.add(box(16, 6, 0.3, wallM, 0, 3, -5));
-  scene.add(box(0.3, 6, 14, wallM, -8, 3, 2), box(0.3, 6, 14, wallM, 8, 3, 2));
-  for (let x = -7; x <= 7; x += 2) scene.add(box(0.35, 0.3, 14, woodM, x, 5.6, 2));
-  // wall panels with gold moldings and a skirting (construction detail the reference always has)
-  for (let x = -6; x <= 6; x += 3) {
-    scene.add(box(2.4, 3.0, 0.08, redM, x, 2.6, -4.8));
-    scene.add(box(2.6, 0.08, 0.12, goldM, x, 4.15, -4.78), box(2.6, 0.08, 0.12, goldM, x, 1.05, -4.78));
-  }
-  scene.add(box(16, 0.35, 0.2, woodM, 0, 0.17, -4.85));
-  for (const x of [-4.5, -1.5, 1.5, 4.5]) scene.add(column(x, -3.6, 4.8, redM, goldM, stoneM));
-  for (const x of [-6.5, 6.5]) scene.add(column(x, 1.5, 4.8, redM, goldM, stoneM));
-  // a platform and a low table: props with bevels that catch the light
-  scene.add(box(5, 0.35, 2.2, stoneM, 0, 0.17, -3.2), box(5.3, 0.06, 2.4, goldM, 0, 0.36, -3.2));
-  const table = new THREE.Group();
-  table.add(box(1.6, 0.1, 0.8, redM, 0, 0.62, 0), box(1.7, 0.04, 0.9, goldM, 0, 0.69, 0));
-  for (const sx of [-0.7, 0.7]) for (const sz of [-0.32, 0.32]) table.add(box(0.1, 0.6, 0.1, woodM, sx, 0.3, sz));
-  table.position.set(2.4, 0, 0.3); table.userData.solid = "table"; scene.add(table);
-  // blue and white vase (lathe)
-  const prof = [[0, 0], [0.16, 0], [0.24, 0.2], [0.26, 0.45], [0.14, 0.7], [0.12, 0.8], [0.17, 0.9]].map(([r, y]) => new THREE.Vector2(r, y));
-  const vase = new THREE.Mesh(new THREE.LatheGeometry(prof, 32), new THREE.MeshStandardMaterial({ color: "#eef2fb", roughness: 0.25, map: paintTexture({ base: "#eef2fb", tones: ["#2a4fa8", "#3d66c4", "#dfe6f6"], kind: "plaster" }, 9) }));
-  vase.position.set(-2.6, 0, -1.2); vase.castShadow = true; vase.userData.solid = "vase"; scene.add(vase);
-
-  // LIGHT: two real lanterns (warm pools + shadows), a soft key from above, a violet-cool fill
-  const lamps = [lantern(-1.5, 2.05, -0.3, scene, 9), lantern(2.7, 2.15, -0.7, scene, 8)];
-  // lantern stands, so the lamps sit inside the shot
-  const stands: THREE.Mesh[][] = [];
-  for (const [x, z] of [[-1.5, -0.3], [2.7, -0.7]]) { const st = box(0.06, 1.8, 0.06, woodM, x, 0.9, z); st.userData.solid = "lamp stand"; const foot = box(0.4, 0.05, 0.4, woodM, x, 0.03, z); stands.push([st, foot]); scene.add(st, foot); }
-  /** Slide the first lantern (and its stand) along X: the face shadows follow it. */
-  const setLampX = (x: number) => { lamps[0].parent!.position.x = x; for (const m of stands[0]) m.position.x = x; };
-  const key = new THREE.SpotLight("#ffd9a8", 32, 18, 0.5, 0.6, 1.4);
-  key.position.set(-1.5, 7, 4); key.target.position.set(0, 0.8, 0); key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.radius = 3;
-  scene.add(key, key.target);
-  scene.add(new THREE.HemisphereLight("#ffe7cf", "#5a4680", 0.55)); // shadows lean violet, never grey
-
-  // FINISHING PASS (built once, every set uses it): dust motes floating in the light
-  const N = 420, pos = new Float32Array(N * 3);
-  const [dc, dg] = makeCanvas(32, 32);
-  const rg = dg.createRadialGradient(16, 16, 0, 16, 16, 16); rg.addColorStop(0, "rgba(255,230,190,1)"); rg.addColorStop(1, "rgba(255,230,190,0)");
-  dg.fillStyle = rg; dg.fillRect(0, 0, 32, 32);
-  const dust = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 0.05, map: new THREE.CanvasTexture(dc), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, color: "#ffd8a0" }));
-  dust.geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3)); scene.add(dust);
-  const updateDust = (f: number) => {
-    for (let i = 0; i < N; i++) {
-      const t = f / 30;
-      pos[i * 3] = -6 + 12 * hash(i) + 0.15 * Math.sin(t * 0.4 + i);
-      pos[i * 3 + 1] = ((0.3 + 4.5 * hash(i + 99) + t * 0.05 * (0.5 + hash(i + 7))) % 4.8) + 0.2;
-      pos[i * 3 + 2] = -4 + 8 * hash(i + 33) + 0.15 * Math.cos(t * 0.3 + i);
-    }
-    dust.geometry.attributes.position.needsUpdate = true;
+/** The deck's paint as it first comes in: untreated, about a third of the saturation of the finished set (DECK_SAT). A later prompt grades it. */
+export const DECK_SAT = 0.3;
+function rawPaint(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+      { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, ${DECK_SAT.toFixed(2)}); }`);
   };
-  return { scene, lamps, key, table, updateDust, setLampX };
+}
+
+/** A readable name for each solid piece of the deck, from its size (for the messages of checks/collisions.ts). */
+function solidName(s: { name: string; min: number[]; max: number[] }) {
+  const w = s.max[0] - s.min[0], h = s.max[1] - s.min[1], d = s.max[2] - s.min[2], f = Math.max(w, d), n = Math.min(w, d);
+  if (f < 0.1) return "barrel rivet";
+  if (h > 0.45 && h < 1.0 && f < 0.9 && n > 0.4) return "barrel";
+  if (h < 0.08 && f < 0.9 && n > 0.4) return "barrel hoop";
+  if (f > 0.9 && h < 0.8) return "cannon";
+  if (h > 1.2) return "mast";
+  return "crate";
+}
+
+export function buildDeck() {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#cfe0ea"); // no distance haze yet (finishing pass: a later prompt)
+
+  // the deck frame under the stage
+  const deck = new THREE.Group();
+  const a = Math.atan2(-STAGE.look[0], -STAGE.look[1]);
+  deck.rotation.y = -a;
+  deck.position.copy(new THREE.Vector3(-STAGE.at[0], 0, -STAGE.at[1]).applyAxisAngle(new THREE.Vector3(0, 1, 0), -a));
+  scene.add(deck);
+
+  // the real deck of the rum short (browser only: the checks run without it and use the solids below)
+  if (typeof window !== "undefined") {
+    trackAsset(new GLTFLoader().loadAsync(url("deck.glb")).then((gltf) => {
+      gltf.scene.traverse((o) => {
+        const m = o as THREE.Mesh; if (!m.isMesh) return;
+        if (m.name.startsWith("ink_")) { m.material = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }); m.castShadow = false; m.receiveShadow = false; }
+        else { m.castShadow = m.receiveShadow = true; const mm = m.material as THREE.MeshStandardMaterial; if (mm.map) mm.map.anisotropy = 8; rawPaint(mm); }
+      });
+      deck.add(gltf.scene);
+    }).catch((e) => console.error("deck.glb", e)));
+  }
+  // solid pieces of that deck (invisible boxes) for checks/collisions.ts: barrels, cannons, mast, crates, coils...
+  const solidM = new THREE.MeshBasicMaterial({ visible: false });
+  for (const s of info.solids) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(s.max[0] - s.min[0], s.max[1] - s.min[1], s.max[2] - s.min[2]), solidM);
+    b.position.set((s.max[0] + s.min[0]) / 2, (s.max[1] + s.min[1]) / 2, (s.max[2] + s.min[2]) / 2); b.userData.solid = solidName(s); b.userData.hidden = true; b.visible = false;
+    deck.add(b);
+  }
+
+  // sky panorama + sea
+  const sky = skyCylinder(loadTexture("sky_pano.jpg", url), 1400); deck.add(sky);
+  const seaTex = seaTexture();
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshStandardMaterial({ map: seaTex, roughness: 0.22, metalness: 0.15, color: "#ffffff" }));
+  sea.rotation.x = -Math.PI / 2; sea.position.y = info.seaY; sea.receiveShadow = false; sea.userData.sea = true; deck.add(sea);
+
+  // LIGHT, the afternoon of the rum short: one sun with crisp shadows, a sky fill, and the warm lanterns
+  const Lp = info.light.puppet;
+  const sun = new THREE.DirectionalLight(Lp.principal.color, Lp.principal.fuerza * 0.9);
+  sun.position.set(...(Lp.principal.dir.map((v) => v * 30) as [number, number, number])); sun.target.position.set(0, 0, 0);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.radius = 3;
+  Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 70 });
+  deck.add(sun, sun.target);
+  scene.add(new THREE.HemisphereLight(Lp.ambiente, "#6a5038", 1.1));
+  // the deck's own lanterns on the rails (glow + a soft unshadowed light each)
+  for (const [x, y, z] of info.lanterns) shipLantern(deck, x, y + 0.4, z, { power: 2, shadow: false });
+
+  // two lanterns on posts inside the shot (stage coordinates): the ones that light the faces and throw the shadows
+  const woodM = new THREE.MeshStandardMaterial({ color: "#7a4a2a", roughness: 0.8 });
+  const post = (x: number, z: number) => {
+    const g = new THREE.Group(), p = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.3, 0.09), woodM); p.position.y = 1.15;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.07), woodM); arm.position.set(0.17, 2.2, 0);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.06, 0.4), woodM); foot.position.y = 0.03;
+    for (const m of [p, arm, foot]) { m.castShadow = m.receiveShadow = true; g.add(m); }
+    p.userData.solid = "lantern post"; g.position.set(x, 0, z); scene.add(g); return g;
+  };
+  const posts = [post(-1.75, -0.3), post(2.45, -0.7)];
+  const lamps = [shipLantern(scene, -1.58, 2.16, -0.3, { power: 5, shadow: true }), shipLantern(scene, 2.62, 2.16, -0.7, { power: 4, shadow: true })];
+  /** Slide the first lantern (and its post) along X: the face shadows follow it. */
+  const setLampX = (x: number) => { lamps[0].g.position.x = x + 0.17; posts[0].position.x = x; };
+
+  /** Everything alive in the set, every frame: the sea flows past the ship. */
+  const updateLife = (f: number) => {
+    const t = f / 30;
+    seaTex.offset.set(t * 0.0016, t * 0.0005 + 0.0003 * Math.sin(t * 1.3));
+  };
+  return { scene, deck, lamps: lamps.map((l) => l.L!), key: sun, sea, seaTex, updateLife, setLampX };
 }

@@ -28,11 +28,11 @@ function samplePoints(m: THREE.Mesh): THREE.Vector3[] {
 }
 
 const solids: { name: string; obj: THREE.Object3D }[] = [];
-W.hall.scene.traverse((o) => { if (o.userData.solid) solids.push({ name: o.userData.solid, obj: o }); });
+W.set.scene.traverse((o) => { if (o.userData.solid) solids.push({ name: o.userData.solid, obj: o }); });
 
 for (let f = 0; f < DURATION; f++) {
   cameraAt(f, cam); direct(f, W, cam);
-  W.hall.scene.updateMatrixWorld(true);
+  W.set.scene.updateMatrixWorld(true);
   const boxes = solids.map((s) => ({ name: s.name, box: new THREE.Box3().setFromObject(s.obj) }));
 
   for (const owner of W.actors) {

@@ -1,3 +1,4 @@
+import * as THREE from "three";
 // Timing helpers measured on the reference style (30 fps).
 // Fast action: anticipation 4-6 f, action 1-2 f, overshoot, settle 6-10 f.
 // Camera: one "bell" per move (ease in, one peak of speed, ease out), never a constant crawl and never a shake.
@@ -56,4 +57,24 @@ export function makeCanvas(w: number, h: number) {
   if (typeof document === "undefined") return [{ width: w, height: h, getContext: () => NOOP } as unknown as HTMLCanvasElement, NOOP as CanvasRenderingContext2D] as const;
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   return [c, c.getContext("2d")!] as const;
+}
+
+// ---- Asset files (starter/assets, served as Remotion's public folder) ----
+// Browser (Remotion): loaded with the TextureLoader from staticFile(). Node: the Blender export script installs
+// globalThis.__loadImage (real pixels through @napi-rs/canvas); the collision check needs no pixels at all.
+const PENDING: Promise<unknown>[] = [];
+/** Resolves when every texture / model asked for so far has loaded. Shot.tsx holds the render until then. */
+export const assetsReady = () => Promise.all(PENDING);
+export const trackAsset = <T,>(p: Promise<T>) => { PENDING.push(p); return p; };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const G = globalThis as any;
+export function loadTexture(file: string, url: (f: string) => string, srgb = true): THREE.Texture {
+  const t = new THREE.Texture(); t.userData.file = file;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  if (typeof document !== "undefined" && typeof window !== "undefined") {
+    trackAsset(new Promise<void>((ok) => new THREE.ImageLoader().load(url(file), (img) => { t.image = img; t.needsUpdate = true; ok(); }, undefined, () => { console.error("missing asset", file); ok(); })));
+  } else if (G.__loadImage) {
+    trackAsset(G.__loadImage(file).then((img: unknown) => { t.image = img; t.needsUpdate = true; }));
+  }
+  return t;
 }

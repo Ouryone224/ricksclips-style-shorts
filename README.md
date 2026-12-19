@@ -10,7 +10,7 @@ the measured numbers and the three checks that catch Claude's mistakes before yo
 - `reference/STYLE_NUMBERS.md` - measured targets: colour, light, framing, acting timing, camera.
 - `reference/GATE.md` - the 27-row quality gate every shot must pass before you look at it.
 - `templates/` - one sheet per short, the numbered notes list, the gag direction sheet.
-- `starter/` - a working Remotion + three.js project: card puppet with cylinder-wrapped clothes and light-following face shadow, a palace hall built from functions with real lamp lights, timing helpers, a 4-second hook.
+- `starter/` - a working Remotion + three.js project: card puppet with cylinder-wrapped clothes and light-following face shadow, the rum short's ship deck (`assets/deck.glb`) with real lantern lights, timing helpers, a 4-second hook.
 - `checks/still_frame.py` - still-frame meter. `checks/smooth_camera.py` - smooth-camera test. `starter/checks/collisions.ts` - collision check on every frame.
 - `blender/` - the Blender (pro) route: the same shot rebuilt and rendered in Cycles, headless.
 

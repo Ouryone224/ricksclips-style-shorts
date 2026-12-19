@@ -45,7 +45,7 @@ os.makedirs(OUT, exist_ok=True)
 # Override for a test: --look lamp=3,key=4,sky=1.5,exposure=0.3,sat=1.25
 LOOK = {"lamp": 5.5, "key": 6.0, "sky": 0.3, "exposure": 0.25, "sat": 1.2, "floor_rough": 0.66, "bloom": 0.5,
         "face": 2.4, "key_soft": 0.55, "lamp_soft": 0.08, "haze": 0.012, "shell": 3.0,
-        "mist": 0.25, "mist_start": 4.0, "mist_depth": 14.0, "ao": 0.45, "contact": 0.55, "edge_blur": 0.005, "glow_thr": 2.5, "floor_sat": 0.72}
+        "sun": 1.6, "sun_angle": 2.0, "sky_pano": 1.0, "mist": 0.25, "mist_start": 4.0, "mist_depth": 14.0, "ao": 0.45, "contact": 0.55, "edge_blur": 0.005, "glow_thr": 2.5, "floor_sat": 0.72}
 FILL = "#8f9cb0"        # cool, neutral fill from below (replaces the hemisphere's violet: no purple cast)
 HAZE = "#a88470"        # warm light haze: far things fade into lamp-lit air (depth)
 for kv in (opt("--look", "") or "").split(","):
@@ -118,7 +118,7 @@ IMG = {}
 
 def img(tid, clip=False):
     if tid not in IMG:
-        im = bpy.data.images.load(os.path.join(HERE, "tex", tid + ".png"), check_existing=True)
+        im = bpy.data.images.load(os.path.join(HERE, "tex", tid if "." in tid else tid + ".png"), check_existing=True)
         im.alpha_mode = "STRAIGHT"; IMG[tid] = im
     return IMG[tid]
 
@@ -236,6 +236,15 @@ def make_card(md, actor):
     return m
 
 
+def make_sky(md):
+    """Sky panorama of the rum short: shown as painted (emission), seen by the camera only, never fogged (pass index 1)."""
+    m = bpy.data.materials.new("sky"); nt = m.node_tree; nt.nodes.clear()
+    out = node(nt, "ShaderNodeOutputMaterial", (400, 0)); ti, _ = tex_chain(nt, md)
+    em = node(nt, "ShaderNodeEmission", (100, 0)); em.inputs["Strength"].default_value = LOOK["sky_pano"]
+    nt.links.new(ti.outputs["Color"], em.inputs["Color"]); nt.links.new(em.outputs[0], out.inputs["Surface"])
+    return m
+
+
 def make_ink(md):
     """Inverted-hull ink outline: only the back faces show, in plum ink; the front faces are see-through."""
     m = bpy.data.materials.new("ink"); nt = m.node_tree; nt.nodes.clear()
@@ -253,7 +262,7 @@ GEO = {g["id"]: g for g in D["geometries"]}
 MD = {m["id"]: m for m in D["materials"]}
 MESH = {}
 for mr in D["meshes"]:
-    if mr["actor"] is None and GEO[mr["geometry"]]["type"] == "PlaneGeometry": floor_mats.add(mr["material"])
+    if mr["actor"] is None and GEO[mr["geometry"]]["type"] == "PlaneGeometry" and not mr.get("role"): floor_mats.add(mr["material"])
 
 
 def build_mesh(g):
@@ -278,6 +287,7 @@ def build_mesh(g):
 
 
 col_set = bpy.data.collections.new("set"); sc.collection.children.link(col_set)
+SEA_MAP = []
 col_cast = bpy.data.collections.new("cast"); sc.collection.children.link(col_cast)
 OBJ = {}
 for mr in D["meshes"]:
@@ -287,17 +297,48 @@ for mr in D["meshes"]:
         key = ("sword", mr["material"])
         if key not in MAT: MAT[key] = make_steel(md)
     if key not in MAT:
-        MAT[key] = make_card(md, mr["actor"]) if md["kind"] == "card" else make_ink(md) if md["kind"] == "ink" else make_surface(md, mr["material"] in floor_mats)
+        MAT[key] = make_card(md, mr["actor"]) if md["kind"] == "card" else make_ink(md) if md["kind"] == "ink" else make_sky(md) if md["kind"] == "sky" else make_surface(md, mr["material"] in floor_mats)
     ob = bpy.data.objects.new(mr["name"], build_mesh(GEO[mr["geometry"]]))
     if not ob.data.materials: ob.data.materials.append(None)   # mesh data is shared (a part and its ink hull):
     ob.material_slots[0].link = "OBJECT"; ob.material_slots[0].material = MAT[key]  # so the material lives on the object
     (col_cast if mr["actor"] else col_set).objects.link(ob)
     ob.matrix_world = M(mr["matrix"])
     ob.visible_shadow = bool(mr["castShadow"])               # same as three.js: lantern shells don't block their own lamp
-    if md["kind"] == "ink":                                  # outline: seen by the camera only
+    if md["kind"] in ("ink", "sky"):                         # outline and sky: seen by the camera only
         ob.visible_shadow = ob.visible_diffuse = ob.visible_glossy = ob.visible_transmission = ob.visible_volume_scatter = False
+    if md["kind"] == "sky": ob.pass_index = 1                # no depth haze on the sky (masked in the compositor)
+    if mr.get("role") == "sea": SEA_MAP.append(MAPPING.get(mr["material"]))
     OBJ[mr["name"]] = ob
 CAST = [OBJ[n] for n in D["castOrder"]]
+
+# ---------- the deck: assets/deck.glb (exported from the rum short) imported as it is ----------
+if D.get("deck"):
+    glb = os.path.join(HERE, "..", D["deck"]["file"])
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=glb)
+    new = [o for o in bpy.data.objects if o not in before]
+    root = bpy.data.objects.new("deck", None); col_set.objects.link(root)
+    root.matrix_world = M(D["deck"]["matrix"]) @ C.inverted()   # glTF is already Z-up: undo C on the right
+    ink = make_ink({"color": D["deck"]["ink"]})
+    for o in new:
+        for c in list(o.users_collection): c.objects.unlink(o)
+        col_set.objects.link(o)
+        if o.parent is None: o.parent = root
+        if o.type == "MESH" and not o.name.startswith("ink_"):     # the deck's paint as it ships: same saturation as world.ts (DECK_SAT)
+            for ms in o.material_slots:
+                mt = ms.material
+                if not mt or mt.get("raw_paint"): continue
+                bsdf = next((n for n in mt.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+                if not bsdf: continue
+                lk = bsdf.inputs["Base Color"].links
+                hsn = mt.node_tree.nodes.new("ShaderNodeHueSaturation"); hsn.inputs["Saturation"].default_value = D["deck"].get("saturation", 1.0)
+                if lk: mt.node_tree.links.new(lk[0].from_socket, hsn.inputs["Color"])
+                else: hsn.inputs["Color"].default_value = bsdf.inputs["Base Color"].default_value
+                mt.node_tree.links.new(hsn.outputs["Color"], bsdf.inputs["Base Color"]); mt["raw_paint"] = 1
+        if o.type == "MESH" and o.name.startswith("ink_"):
+            o.data.materials.clear(); o.data.materials.append(ink)
+            o.visible_shadow = o.visible_diffuse = o.visible_glossy = o.visible_transmission = o.visible_volume_scatter = False
+    print(f"[build_shot] deck.glb: {len(new)} objects", flush=True)
 
 # ---------- soft contact shadow under each puppet's feet (follows the feet every frame) ----------
 FEET = {}
@@ -335,12 +376,17 @@ for L in D["lights"]:
     if L["type"] == "point":
         ld = bpy.data.lights.new("lantern", "POINT"); ld.energy = L["intensity"] * W * LOOK["lamp"]; ld.color = lin(L["color"])[:3]
         ld.shadow_soft_size = LOOK["lamp_soft"]
+        ld.use_shadow = L.get("shadow", True)
         ob = bpy.data.objects.new("lantern", ld); ob.location = V(L["pos"]); col_set.objects.link(ob)
     elif L["type"] == "spot":
         ld = bpy.data.lights.new("key", "SPOT"); ld.energy = L["intensity"] * W * LOOK["key"]; ld.color = lin(L["color"])[:3]
         ld.spot_size = 2 * L["angle"]; ld.spot_blend = L["penumbra"]; ld.shadow_soft_size = LOOK["key_soft"]
         ob = bpy.data.objects.new("key", ld); p, t = V(L["pos"]), V(L["target"]); ob.location = p
         ob.visible_glossy = False                            # its reflection on the polished floor was a hot orange blob
+        ob.rotation_euler = (t - p).to_track_quat("-Z", "Y").to_euler(); col_set.objects.link(ob)
+    elif L["type"] == "directional":                         # moonlight of the rum short at dusk
+        ld = bpy.data.lights.new("moon", "SUN"); ld.energy = L["intensity"] * LOOK["sun"]; ld.color = lin(L["color"])[:3]; ld.angle = math.radians(LOOK["sun_angle"])
+        ob = bpy.data.objects.new("moon", ld); p, t = V(L["pos"]), V(L["target"]); ob.location = p
         ob.rotation_euler = (t - p).to_track_quat("-Z", "Y").to_euler(); col_set.objects.link(ob)
     elif L["type"] == "hemi":                               # hemisphere light -> world: warm sky above, violet below
         wo = bpy.data.worlds.new("world"); sc.world = wo; nt = wo.node_tree; nt.nodes.clear()
@@ -398,11 +444,14 @@ if opt("--volume", flag=True):
     cy.volume_step_rate = 4.0; cy.volume_bounces = 0
 
 # ---------- camera ----------
-cd = bpy.data.cameras.new("cam"); cd.sensor_fit = "VERTICAL"; cd.clip_start = 0.05; cd.clip_end = 100
+cd = bpy.data.cameras.new("cam"); cd.sensor_fit = "VERTICAL"; cd.clip_start = 0.05; cd.clip_end = 3000
 cam = bpy.data.objects.new("cam", cd); sc.collection.objects.link(cam); sc.camera = cam
 
 # ---------- compositor: depth haze (three.js fog), bloom on the lamps, saturation, vignette ----------
-vl = sc.view_layers[0]; vl.use_pass_mist = True; vl.use_pass_ambient_occlusion = True
+vl = sc.view_layers[0]; vl.use_pass_mist = True; vl.use_pass_ambient_occlusion = True; vl.use_pass_object_index = True
+if D.get("deck"):                                            # open sea: haze only if the three.js scene has fog (the starter ships without it)
+    if D.get("fog"): sc.world.mist_settings.start = D["fog"]["near"]; sc.world.mist_settings.depth = D["fog"]["far"] - D["fog"]["near"]; HAZE = D["fog"]["color"]
+    else: LOOK["mist"] = 0.0
 sc.world.light_settings.distance = 0.5
 ct = bpy.data.node_groups.new("comp", "CompositorNodeTree"); sc.compositing_node_group = ct
 ct.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
@@ -411,7 +460,12 @@ fog = node(ct, "ShaderNodeMix", (-600, 0), data_type="RGBA")
 mist_k = node(ct, "ShaderNodeMath", (-700, 200), operation="MULTIPLY"); mist_k.inputs[1].default_value = LOOK["mist"]
 ao = node(ct, "ShaderNodeMix", (-700, -150), data_type="RGBA", blend_type="MULTIPLY"); ao.inputs[0].default_value = LOOK["ao"]
 ct.links.new(rl.outputs["Image"], ao.inputs[6]); ct.links.new(rl.outputs["Ambient Occlusion"], ao.inputs[7])  # painted contact darkening
-ct.links.new(rl.outputs["Mist"], mist_k.inputs[0]); ct.links.new(mist_k.outputs[0], fog.inputs[0])
+idm = node(ct, "CompositorNodeIDMask", (-900, 300)); ct.links.new(rl.outputs["Object Index"], idm.inputs[0])
+try: idm.index = 1
+except AttributeError: idm.inputs["Index"].default_value = 1
+nsk = node(ct, "ShaderNodeMath", (-800, 250), operation="SUBTRACT"); nsk.inputs[0].default_value = 1.0; ct.links.new(idm.outputs[0], nsk.inputs[1])
+mm = node(ct, "ShaderNodeMath", (-750, 220), operation="MULTIPLY"); ct.links.new(rl.outputs["Mist"], mm.inputs[0]); ct.links.new(nsk.outputs[0], mm.inputs[1])
+ct.links.new(mm.outputs[0], mist_k.inputs[0]); ct.links.new(mist_k.outputs[0], fog.inputs[0])
 ct.links.new(ao.outputs[2], fog.inputs[6]); fog.inputs[7].default_value = lin(HAZE)
 gl = node(ct, "CompositorNodeGlare", (-400, 0))
 for k, v in (("Type", "Fog Glow"), ("Quality", "High")):
@@ -448,6 +502,9 @@ def pose(i):
             mp = MAPPING[BODIES[name]]
             if abs(mp.inputs["Location"].default_value[0] - e["off"]) > 1e-5: mp.inputs["Location"].default_value[0] = e["off"]
     set_dust(i); set_contact(fd)
+    if "sea" in fd:                                          # the sea flows past the ship, same offset as three.js
+        for mp in SEA_MAP:
+            if mp: mp.inputs["Location"].default_value[0], mp.inputs["Location"].default_value[1] = fd["sea"][0], fd["sea"][1]
 
 
 print(f"[build_shot] device={dev} res={RW}x{RH} spp={SPP} frames {F0}-{F1} objects={len(OBJ)}", flush=True)

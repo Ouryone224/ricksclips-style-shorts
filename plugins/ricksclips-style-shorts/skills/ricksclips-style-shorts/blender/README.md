@@ -9,7 +9,7 @@ You never touch Blender. It runs in the background (`-b`), no window opens.
 2. `cd starter && npm run export-direction` runs that direction in Node and bakes it to
    `blender/direction.json` (every mesh, material, light, and per frame the camera and every cast part)
    plus `blender/tex/*.png` (the very same faces, robes and painted walls the three.js canvases draw).
-3. `blender/build_shot.py` rebuilds the hall and the three card puppets from that file and renders:
+3. `blender/build_shot.py` rebuilds the ship deck (`starter/assets/deck.glb`) and the two card puppets from that file and renders:
    - card puppets: the face card billboards to the camera, the half-cylinder body turns like a door
      (the robe pattern slides), ink outline by inverted hull, faces swap in one frame;
    - the face card is self-lit like the reference and shaded through a dome-bent normal, so the shadow side follows the lamps;

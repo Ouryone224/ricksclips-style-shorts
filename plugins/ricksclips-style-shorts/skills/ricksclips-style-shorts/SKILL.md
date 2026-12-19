@@ -19,7 +19,7 @@ A passing number is NOT an approval: always look at the frames next to the refer
 | `reference/STYLE_NUMBERS.md` | Measured targets: colour, light, framing, acting timing, camera. Use these numbers, not taste. |
 | `reference/GATE.md` | The single gate: 27 rows a shot must pass before anyone sees it. |
 | `templates/` | `ONE_SHEET.md` (the shot table), `NOTES.md` (numbered list of every note), `DIRECTION.md` (how to write a gag). |
-| `starter/` | Working Remotion + three.js project: card puppet (`puppet.ts`), palace hall built once (`world.ts`), timing helpers (`anim.ts`), a 4 s hook (`direction.ts`, `Shot.tsx`). |
+| `starter/` | Working Remotion + three.js project: card puppet (`puppet.ts`), the rum ship deck built once (`world.ts`, `assets/deck.glb`), timing helpers (`anim.ts`), a 4 s hook (`direction.ts`, `Shot.tsx`). |
 | `checks/still_frame.py` | Still-frame meter: how much the picture changes every 0.5 s, against the reference. |
 | `checks/smooth_camera.py` | Smooth-camera test: one bell per move, no shakes, no sudden zooms, never dead. |
 | `starter/checks/collisions.ts` | Collision check on every frame without rendering (props, hands, bodies). |
@@ -93,7 +93,7 @@ python checks/still_frame.py out/shot.mp4                           -> FAILS 0
 ## Starter exercise (do this first with a new user)
 Render the starter hook (`npx remotion render Hook out/hook.mp4 --scale=0.5`) and run the three checks.
 Collisions and camera pass. `still_frame` shows `<MED` in the first 3 s: the hook is calmer than the reference.
-Fix it the right way (bigger chewing cycle, the executioner's laugh, the official's reaction earlier), never with shakes,
+Fix it the right way (bigger chewing cycle, the swordsman's laugh, the captain's reaction earlier), never with shakes,
 until all three pass. That loop - check, find the real cause, fix, re-check - is the whole method.
 
 ## Blender (pro) route
