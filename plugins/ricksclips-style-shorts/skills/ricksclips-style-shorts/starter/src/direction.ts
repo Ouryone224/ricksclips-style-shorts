@@ -58,10 +58,10 @@ export function direct(f: number, W: World, cam: THREE.Camera) {
   // EXECUTIONER: sword held high, anticipation, 2-frame drop, stops at the neck, the tip wobbles
   const h = hit(f, DROP, { antic: 5, act: 2, settle: 9, dip: 0.18, over: 0.06 });
   const up = 3.0 + 0.14 * Math.sin(f * 0.35);              // held overhead, swaying to threaten
-  const down = 4.81;                                     // points left, at the gardener's neck
+  const down = 5.4;                                      // points left: the blade stops level in front of the gardener's chest, under his chin
   W.exec.setFace(f < DROP ? "smug" : f < DROP + 30 ? "angry" : "grin");
   const laugh = f > IMPACT + 12 ? Math.abs(Math.sin((f - IMPACT - 12) * 0.55)) : 0; // he laughs: shoulders bounce
-  W.exec.update(cam, { armR: [up + (down - up) * h + 0.05 * wobble(f, IMPACT), 0.05], armL: [0.3 + 0.25 * laugh, 0.9], lean: -0.04 * h - 0.05 * laugh, sy: 1 + 0.035 * laugh, yaw: -0.5 });
+  W.exec.update(cam, { armR: [up + (down - up) * h + 0.05 * wobble(f, IMPACT), 0.05 - 0.45 * h], armL: [0.3 + 0.25 * laugh, 0.9], lean: -0.04 * h - 0.05 * laugh, sy: 1 + 0.035 * laugh, yaw: -0.5 });
   W.sword.rotation.z = 0.05 * wobble(f, IMPACT, 0.8, 9);
 
   // GARDENER (protagonist): chewing from f0 (mid-action), freezes, pulls his head in like a turtle, looks at the lens

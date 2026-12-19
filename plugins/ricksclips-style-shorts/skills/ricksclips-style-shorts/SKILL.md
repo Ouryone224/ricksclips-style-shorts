@@ -102,7 +102,7 @@ shadows, glossy lacquer and a polished floor, at the same camera and timing as t
 2. Test frames: `blender -b -P blender/build_shot.py -- --frames 1,41,110 --res 540x960 --out out/blender/`;
    put them next to the three.js frames and the reference; tune light with `--look` only if needed.
 3. Whole shot at 540x960 (`--frames 1-120`), run `smooth_camera.py` and `quieto.py` on `out/blender/hook_blender.mp4`,
-   then the final at `--res 1080x1920`. Measured: ~0.6-0.9 s/frame at 540x960, ~2-2.5 s/frame at 1080x1920 (RTX 3060 Ti).
+   then the final at `--res 1080x1920`. Measured: ~0.6-1 s/frame at 540x960, ~2.5 s/frame at 1080x1920 (RTX 3060 Ti).
 Details and options: `blender/README.md`. Needs Blender 5.0+.
 
 ## Rules that never change

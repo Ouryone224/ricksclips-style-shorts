@@ -13,8 +13,12 @@ You never touch Blender. It runs in the background (`-b`), no window opens.
    - card puppets: the face card billboards to the camera, the half-cylinder body turns like a door
      (the robe pattern slides), ink outline by inverted hull, faces swap in one frame;
    - the face card is self-lit like the reference and shaded through a dome-bent normal, so the shadow side follows the lamps;
-   - lights: the two lantern point lights, the key spot, the hemisphere light as a warm/violet world; Cycles adds the bounce;
-   - compositor: three.js fog as mist haze, bloom on the lanterns, saturation, vignette;
+   - lights: the two lantern point lights (warm pools, crisp shadows), a soft key spot (kept out of the floor's
+     reflection), a warm sky and a cool neutral fill (no purple cast); Cycles adds the bounce;
+   - materials: painted textures with relief, a calmer polished floor, bright steel blade with a glowing edge,
+     a soft contact shadow under every puppet's feet;
+   - compositor: warm depth haze (mist pass), painted contact darkening (AO pass), fog glow on the lanterns and the blade,
+     saturation, soft blur and darkening only toward the frame edges;
    - recipe: Cycles GPU (OptiX/CUDA/HIP/Metal, CPU fallback), 20 spp adaptive, OIDN denoise on the GPU,
      persistent data, no motion blur.
 
@@ -45,7 +49,7 @@ the light is off, renders the whole shot, runs the two checks, and only then ren
 ## Measured render times (RTX 3060 Ti 8 GB, OptiX, 20 spp, 130 objects)
 | Resolution | s/frame (steady) | 120-frame hook |
 |---|---|---|
-| 540x960 | 0.6-0.9 s | 73-111 s |
-| 1080x1920 | 2.0-2.5 s | ~5 min (estimated from 2 frames) |
+| 540x960 | 0.6-1.0 s | 76-122 s |
+| 1080x1920 | 2.5 s | ~5 min (estimated from 2 frames) |
 The first frame takes 1-3 s more (scene build and kernel load); persistent data keeps the scene between frames.
-With `--volume` 540x960 goes to about 1.0 s/frame.
+With `--volume` 540x960 goes up by about 1.7x (the mist haze is free, use it first).

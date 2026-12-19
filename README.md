@@ -50,7 +50,7 @@ cd starter && npm run export-direction        # bakes direction.ts to blender/di
 blender -b -P blender/build_shot.py -- --frames 1-120 --res 540x960 --out out/blender/
 ```
 Cycles on the GPU (20 spp, OIDN denoise): real bounced light, soft shadows, a polished floor that reflects the lamps.
-About 0.6-0.9 s/frame at 540x960 and 2-2.5 s/frame at 1080x1920 on an RTX 3060 Ti. Needs Blender 5.0+.
+About 0.6-1 s/frame at 540x960 and 2.5 s/frame at 1080x1920 on an RTX 3060 Ti. Needs Blender 5.0+.
 See `blender/README.md`.
 
 ## Read this before you start

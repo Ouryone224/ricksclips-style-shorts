@@ -191,8 +191,8 @@ export class Puppet {
       const pivot = new THREE.Group(); pivot.position.set(sx * r * 0.95, H * 0.52, 0.03);
       const up = new THREE.Mesh(new THREE.CapsuleGeometry(H * 0.034, H * 0.13, 4, 10), sleeve); up.position.y = -H * 0.08;
       const elbow = new THREE.Group(); elbow.position.y = -H * 0.16;
-      const lo = new THREE.Mesh(new THREE.CapsuleGeometry(H * 0.04, H * 0.11, 4, 10), sleeve) // sleeve widens to the cuff; lo.position.y = -H * 0.07;
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(H * 0.052, 16, 12), skinM); // round dot hand hand.position.y = -H * 0.15;
+      const lo = new THREE.Mesh(new THREE.CapsuleGeometry(H * 0.04, H * 0.11, 4, 10), sleeve); lo.position.y = -H * 0.07; // sleeve widens to the cuff
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(H * 0.052, 16, 12), skinM); hand.position.y = -H * 0.15; // round dot hand
       const hg = new THREE.Group(); hg.position.copy(hand.position);
       for (const m of [up, lo, hand]) m.castShadow = true;
       elbow.add(lo, hand, hg); pivot.add(up, elbow); this.card.add(pivot);

@@ -43,8 +43,11 @@ SPP = int(opt("--spp", 20))
 os.makedirs(OUT, exist_ok=True)
 # Light and grade, in one place. Multipliers over the three.js values (candela -> watts x 4*pi).
 # Override for a test: --look lamp=3,key=4,sky=1.5,exposure=0.3,sat=1.25
-LOOK = {"lamp": 4.5, "key": 4.0, "sky": 0.25, "exposure": 0.25, "sat": 1.2, "floor_rough": 0.4, "bloom": 0.35,
-        "face": 2.4, "key_soft": 0.35, "lamp_soft": 0.08, "haze": 0.012}
+LOOK = {"lamp": 5.5, "key": 6.0, "sky": 0.3, "exposure": 0.25, "sat": 1.2, "floor_rough": 0.66, "bloom": 0.5,
+        "face": 2.4, "key_soft": 0.55, "lamp_soft": 0.08, "haze": 0.012, "shell": 3.0,
+        "mist": 0.25, "mist_start": 4.0, "mist_depth": 14.0, "ao": 0.45, "contact": 0.55, "edge_blur": 0.005, "glow_thr": 2.5, "floor_sat": 0.72}
+FILL = "#8f9cb0"        # cool, neutral fill from below (replaces the hemisphere's violet: no purple cast)
+HAZE = "#a88470"        # warm light haze: far things fade into lamp-lit air (depth)
 for kv in (opt("--look", "") or "").split(","):
     if "=" in kv: LOOK[kv.split("=")[0]] = float(kv.split("=")[1])
 
@@ -146,17 +149,21 @@ def make_surface(md, floor=False):
     if floor: rough = LOOK["floor_rough"]                                  # polished floor that reflects the lamps (pro route)
     bs.inputs["Roughness"].default_value = rough
     bs.inputs["Metallic"].default_value = md["metalness"]
-    bs.inputs["Specular IOR Level"].default_value = 0.25 if lambert else 0.5
+    bs.inputs["Specular IOR Level"].default_value = 0.25 if lambert else (0.3 if floor else 0.5)
     col = lin(md["color"] or "#ffffff")
     base = None
     if md["map"]:
         ti, mp = tex_chain(nt, md); MAPPING[md["id"]] = mp
         mul = node(nt, "ShaderNodeMix", (-300, 100), data_type="RGBA", blend_type="MULTIPLY")
         mul.inputs[0].default_value = 1.0; mul.inputs[7].default_value = col
-        nt.links.new(ti.outputs["Color"], mul.inputs[6]); base = mul.outputs[2]
+        src = ti.outputs["Color"]
+        if floor:                                            # calmer, less orange floor: tiles read, not a glow
+            fs = node(nt, "ShaderNodeHueSaturation", (-450, 200)); fs.inputs["Saturation"].default_value = LOOK["floor_sat"]
+            fs.inputs["Value"].default_value = 0.95; nt.links.new(src, fs.inputs["Color"]); src = fs.outputs["Color"]
+        nt.links.new(src, mul.inputs[6]); base = mul.outputs[2]
         nt.links.new(base, bs.inputs["Base Color"])
         if md["kind"] == "surface" and not lambert:          # painted relief: joints and brush tones catch the light
-            bump = node(nt, "ShaderNodeBump", (-150, -250)); bump.inputs["Strength"].default_value = 0.12 if not floor else 0.18
+            bump = node(nt, "ShaderNodeBump", (-150, -250)); bump.inputs["Strength"].default_value = 0.12 if not floor else 0.35
             bump.inputs["Distance"].default_value = 0.02
             nt.links.new(ti.outputs["Color"], bump.inputs["Height"]); nt.links.new(bump.outputs["Normal"], bs.inputs["Normal"])
     else:
@@ -166,8 +173,29 @@ def make_surface(md, floor=False):
         nt.links.new(base, bs.inputs["Emission Color"]); bs.inputs["Emission Strength"].default_value = ei
     elif md["emissive"] and md["emissive"] != "#000000" and ei > 0:
         bs.inputs["Emission Color"].default_value = lin(md["emissive"])
-        bs.inputs["Emission Strength"].default_value = ei * (2.0 if ei > 1 else 1.0)  # lantern shells glow and bloom
+        bs.inputs["Emission Strength"].default_value = ei * (LOOK["shell"] if ei > 1 else 1.0)  # lantern shells glow and bloom
     nt.links.new(bs.outputs["BSDF"], out.inputs["Surface"])
+    return m
+
+
+def make_steel(md):
+    """Sword: bright polished steel (it reads silver, never grey) and a glowing edge that blooms."""
+    m = bpy.data.materials.new("steel"); nt = m.node_tree; nt.nodes.clear()
+    out = node(nt, "ShaderNodeOutputMaterial", (400, 0)); bs = node(nt, "ShaderNodeBsdfPrincipled", (100, 0))
+    nt.links.new(bs.outputs["BSDF"], out.inputs["Surface"])
+    if md["emissive"] == "#ffffff":                          # the edge strip
+        bs.inputs["Base Color"].default_value = (1, 1, 1, 1); bs.inputs["Emission Color"].default_value = (1, 0.97, 0.9, 1)
+        bs.inputs["Emission Strength"].default_value = 2.5
+    elif md["metalness"] > 0.8:                              # the blade
+        bs.inputs["Base Color"].default_value = lin("#f2f6fb"); bs.inputs["Metallic"].default_value = 1.0
+        bs.inputs["Roughness"].default_value = 0.16
+        lw = node(nt, "ShaderNodeLayerWeight", (-300, -200)); lw.inputs["Blend"].default_value = 0.35
+        ramp = node(nt, "ShaderNodeMath", (-100, -200), operation="MULTIPLY_ADD"); ramp.inputs[1].default_value = -0.5; ramp.inputs[2].default_value = 0.75
+        nt.links.new(lw.outputs["Facing"], ramp.inputs[0])
+        bs.inputs["Emission Color"].default_value = lin("#e6eef8"); nt.links.new(ramp.outputs[0], bs.inputs["Emission Strength"])
+    else:                                                    # guard and grip keep their colours
+        bs.inputs["Base Color"].default_value = lin(md["color"] or "#ffffff"); bs.inputs["Metallic"].default_value = md["metalness"]
+        bs.inputs["Roughness"].default_value = max(0.25, md["roughness"])
     return m
 
 
@@ -255,6 +283,9 @@ OBJ = {}
 for mr in D["meshes"]:
     md = MD[mr["material"]]
     key = (mr["material"], mr["actor"]) if md["kind"] == "card" else mr["material"]
+    if "_sword_" in mr["name"] and md["kind"] == "surface":
+        key = ("sword", mr["material"])
+        if key not in MAT: MAT[key] = make_steel(md)
     if key not in MAT:
         MAT[key] = make_card(md, mr["actor"]) if md["kind"] == "card" else make_ink(md) if md["kind"] == "ink" else make_surface(md, mr["material"] in floor_mats)
     ob = bpy.data.objects.new(mr["name"], build_mesh(GEO[mr["geometry"]]))
@@ -267,6 +298,34 @@ for mr in D["meshes"]:
         ob.visible_shadow = ob.visible_diffuse = ob.visible_glossy = ob.visible_transmission = ob.visible_volume_scatter = False
     OBJ[mr["name"]] = ob
 CAST = [OBJ[n] for n in D["castOrder"]]
+
+# ---------- soft contact shadow under each puppet's feet (follows the feet every frame) ----------
+FEET = {}
+for i, mr in enumerate(D["meshes"]):
+    if mr["actor"] and GEO[mr["geometry"]]["type"] == "SphereGeometry" and mr["matrix"][10] < 0.1 and mr["name"] in D["castOrder"]:
+        FEET.setdefault(mr["actor"], []).append(D["castOrder"].index(mr["name"]))
+cm = bpy.data.materials.new("contact"); nt = cm.node_tree; nt.nodes.clear()
+o_ = node(nt, "ShaderNodeOutputMaterial", (500, 0)); tc_ = node(nt, "ShaderNodeTexCoord", (-500, 0))
+gr_ = node(nt, "ShaderNodeTexGradient", (-300, 0), gradient_type="SPHERICAL"); nt.links.new(tc_.outputs["Object"], gr_.inputs[0])
+pw_ = node(nt, "ShaderNodeMath", (-100, 0), operation="POWER"); pw_.inputs[1].default_value = 1.6; nt.links.new(gr_.outputs["Fac"], pw_.inputs[0])
+k_ = node(nt, "ShaderNodeMath", (50, 0), operation="MULTIPLY"); k_.inputs[1].default_value = LOOK["contact"]; nt.links.new(pw_.outputs[0], k_.inputs[0])
+d_ = node(nt, "ShaderNodeBsdfDiffuse", (100, -150)); d_.inputs["Color"].default_value = lin("#1c0f0c")
+t_ = node(nt, "ShaderNodeBsdfTransparent", (100, 150)); mx_ = node(nt, "ShaderNodeMixShader", (300, 0))
+nt.links.new(k_.outputs[0], mx_.inputs[0]); nt.links.new(t_.outputs[0], mx_.inputs[1]); nt.links.new(d_.outputs[0], mx_.inputs[2]); nt.links.new(mx_.outputs[0], o_.inputs["Surface"])
+cmesh = bpy.data.meshes.new("contact"); cmesh.from_pydata([(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)], [], [(0, 1, 2, 3)]); cmesh.materials.append(cm)
+CONTACT = {}
+for a in FEET:
+    ob = bpy.data.objects.new(f"contact_{a}", cmesh); col_cast.objects.link(ob)
+    ob.visible_shadow = ob.visible_diffuse = ob.visible_glossy = False
+    CONTACT[a] = ob
+
+
+def set_contact(fd):
+    for a, idx in FEET.items():
+        P = [fd["cast"][i]["m"] for i in idx]
+        x = sum(p[9] for p in P) / len(P); z = sum(p[11] for p in P) / len(P)
+        w = max(abs(P[0][9] - P[-1][9]), 0.1)
+        ob = CONTACT[a]; ob.location = V((x, 0.004, z)); ob.scale = (w * 1.3 + 0.22, (w * 1.3 + 0.22) * 0.55, 1)
 HEADS = {mr["name"]: mr["actor"] for mr in D["meshes"] if mr["isHead"]}
 BODIES = {mr["name"]: mr["material"] for mr in D["meshes"] if mr["isBody"]}
 
@@ -281,6 +340,7 @@ for L in D["lights"]:
         ld = bpy.data.lights.new("key", "SPOT"); ld.energy = L["intensity"] * W * LOOK["key"]; ld.color = lin(L["color"])[:3]
         ld.spot_size = 2 * L["angle"]; ld.spot_blend = L["penumbra"]; ld.shadow_soft_size = LOOK["key_soft"]
         ob = bpy.data.objects.new("key", ld); p, t = V(L["pos"]), V(L["target"]); ob.location = p
+        ob.visible_glossy = False                            # its reflection on the polished floor was a hot orange blob
         ob.rotation_euler = (t - p).to_track_quat("-Z", "Y").to_euler(); col_set.objects.link(ob)
     elif L["type"] == "hemi":                               # hemisphere light -> world: warm sky above, violet below
         wo = bpy.data.worlds.new("world"); sc.world = wo; nt = wo.node_tree; nt.nodes.clear()
@@ -288,14 +348,14 @@ for L in D["lights"]:
         tc = node(nt, "ShaderNodeTexCoord", (-600, 0)); sp = node(nt, "ShaderNodeSeparateXYZ", (-400, 0)); nt.links.new(tc.outputs["Generated"], sp.inputs[0])
         mr_ = node(nt, "ShaderNodeMapRange", (-200, 0)); mr_.inputs[1].default_value = -1; mr_.inputs[2].default_value = 1
         nt.links.new(sp.outputs["Z"], mr_.inputs[0])
-        mx = node(nt, "ShaderNodeMix", (0, 0), data_type="RGBA"); mx.inputs[6].default_value = lin(L["ground"]); mx.inputs[7].default_value = lin(L["color"])
+        mx = node(nt, "ShaderNodeMix", (0, 0), data_type="RGBA"); mx.inputs[6].default_value = lin(FILL); mx.inputs[7].default_value = lin(L["color"])
         nt.links.new(mr_.outputs[0], mx.inputs[0])
         bg = node(nt, "ShaderNodeBackground", (200, 100)); nt.links.new(mx.outputs[2], bg.inputs["Color"]); bg.inputs["Strength"].default_value = L["intensity"] * LOOK["sky"]
         cam_bg = node(nt, "ShaderNodeBackground", (200, -100)); cam_bg.inputs["Color"].default_value = lin(D["background"])
         lp = node(nt, "ShaderNodeLightPath", (0, 300))
         ms = node(nt, "ShaderNodeMixShader", (400, 0)); nt.links.new(lp.outputs["Is Camera Ray"], ms.inputs[0])
         nt.links.new(bg.outputs[0], ms.inputs[1]); nt.links.new(cam_bg.outputs[0], ms.inputs[2]); nt.links.new(ms.outputs[0], out.inputs["Surface"])
-        wo.mist_settings.start = D["fog"]["near"]; wo.mist_settings.depth = D["fog"]["far"] - D["fog"]["near"]; wo.mist_settings.falloff = "LINEAR"
+        wo.mist_settings.start = LOOK["mist_start"]; wo.mist_settings.depth = LOOK["mist_depth"]; wo.mist_settings.falloff = "LINEAR"
 
 # ---------- dust motes in the light (same formula as world.ts updateDust) ----------
 def h(n):
@@ -342,19 +402,22 @@ cd = bpy.data.cameras.new("cam"); cd.sensor_fit = "VERTICAL"; cd.clip_start = 0.
 cam = bpy.data.objects.new("cam", cd); sc.collection.objects.link(cam); sc.camera = cam
 
 # ---------- compositor: depth haze (three.js fog), bloom on the lamps, saturation, vignette ----------
-vl = sc.view_layers[0]; vl.use_pass_mist = True
+vl = sc.view_layers[0]; vl.use_pass_mist = True; vl.use_pass_ambient_occlusion = True
+sc.world.light_settings.distance = 0.5
 ct = bpy.data.node_groups.new("comp", "CompositorNodeTree"); sc.compositing_node_group = ct
 ct.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
 rl = node(ct, "CompositorNodeRLayers", (-800, 0))
 fog = node(ct, "ShaderNodeMix", (-600, 0), data_type="RGBA")
-mist_k = node(ct, "ShaderNodeMath", (-700, 200), operation="MULTIPLY"); mist_k.inputs[1].default_value = 0.85
+mist_k = node(ct, "ShaderNodeMath", (-700, 200), operation="MULTIPLY"); mist_k.inputs[1].default_value = LOOK["mist"]
+ao = node(ct, "ShaderNodeMix", (-700, -150), data_type="RGBA", blend_type="MULTIPLY"); ao.inputs[0].default_value = LOOK["ao"]
+ct.links.new(rl.outputs["Image"], ao.inputs[6]); ct.links.new(rl.outputs["Ambient Occlusion"], ao.inputs[7])  # painted contact darkening
 ct.links.new(rl.outputs["Mist"], mist_k.inputs[0]); ct.links.new(mist_k.outputs[0], fog.inputs[0])
-ct.links.new(rl.outputs["Image"], fog.inputs[6]); fog.inputs[7].default_value = lin(D["fog"]["color"])
+ct.links.new(ao.outputs[2], fog.inputs[6]); fog.inputs[7].default_value = lin(HAZE)
 gl = node(ct, "CompositorNodeGlare", (-400, 0))
-for k, v in (("Type", "Bloom"), ("Quality", "High")):
+for k, v in (("Type", "Fog Glow"), ("Quality", "High")):
     try: gl.inputs[k].default_value = v
     except Exception: pass
-gl.inputs["Threshold"].default_value = 1.2; gl.inputs["Strength"].default_value = LOOK["bloom"]; gl.inputs["Size"].default_value = 0.6
+gl.inputs["Threshold"].default_value = LOOK["glow_thr"]; gl.inputs["Strength"].default_value = LOOK["bloom"]; gl.inputs["Size"].default_value = 0.6
 ct.links.new(fog.outputs[2], gl.inputs["Image"])
 hs = node(ct, "CompositorNodeHueSat", (-200, 0)); hs.inputs["Saturation"].default_value = LOOK["sat"]
 ct.links.new(gl.outputs["Image"], hs.inputs["Image"])
@@ -362,9 +425,13 @@ el = node(ct, "CompositorNodeEllipseMask", (-200, -300)); el.inputs["Size"].defa
 bl = node(ct, "CompositorNodeBlur", (0, -300)); bl.inputs["Size"].default_value = (RW * 0.18, RW * 0.18)
 ct.links.new(el.outputs["Mask"], bl.inputs["Image"])
 dark = node(ct, "ShaderNodeMix", (0, -100), data_type="RGBA"); dark.inputs[0].default_value = 0.38; dark.inputs[7].default_value = lin("#140810")
-ct.links.new(hs.outputs["Image"], dark.inputs[6])
+eb = node(ct, "CompositorNodeBlur", (0, 200)); eb.inputs["Size"].default_value = (RW * LOOK["edge_blur"], RW * LOOK["edge_blur"])
+ct.links.new(hs.outputs["Image"], eb.inputs["Image"])
+soft = node(ct, "ShaderNodeMix", (100, 150), data_type="RGBA")          # sharp in the centre, soft toward the edges
+ct.links.new(bl.outputs["Image"], soft.inputs[0]); ct.links.new(eb.outputs["Image"], soft.inputs[6]); ct.links.new(hs.outputs["Image"], soft.inputs[7])
+ct.links.new(soft.outputs[2], dark.inputs[6])
 vig = node(ct, "ShaderNodeMix", (200, 0), data_type="RGBA")
-ct.links.new(bl.outputs["Image"], vig.inputs[0]); ct.links.new(dark.outputs[2], vig.inputs[6]); ct.links.new(hs.outputs["Image"], vig.inputs[7])
+ct.links.new(bl.outputs["Image"], vig.inputs[0]); ct.links.new(dark.outputs[2], vig.inputs[6]); ct.links.new(soft.outputs[2], vig.inputs[7])
 go = node(ct, "NodeGroupOutput", (400, 0)); ct.links.new(vig.outputs[2], go.inputs[0])
 
 
@@ -380,7 +447,7 @@ def pose(i):
         if "off" in e:
             mp = MAPPING[BODIES[name]]
             if abs(mp.inputs["Location"].default_value[0] - e["off"]) > 1e-5: mp.inputs["Location"].default_value[0] = e["off"]
-    set_dust(i)
+    set_dust(i); set_contact(fd)
 
 
 print(f"[build_shot] device={dev} res={RW}x{RH} spp={SPP} frames {F0}-{F1} objects={len(OBJ)}", flush=True)
