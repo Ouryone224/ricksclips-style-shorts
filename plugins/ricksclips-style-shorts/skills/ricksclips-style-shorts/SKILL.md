@@ -20,7 +20,7 @@ A passing number is NOT an approval: always look at the frames next to the refer
 | `reference/GATE.md` | The single gate: 27 rows a shot must pass before anyone sees it. |
 | `templates/` | `ONE_SHEET.md` (the shot table), `NOTES.md` (numbered list of every note), `DIRECTION.md` (how to write a gag). |
 | `starter/` | Working Remotion + three.js project: card puppet (`puppet.ts`), palace hall built once (`world.ts`), timing helpers (`anim.ts`), a 4 s hook (`direction.ts`, `Shot.tsx`). |
-| `checks/quieto.py` | Still-frame meter: how much the picture changes every 0.5 s, against the reference. |
+| `checks/still_frame.py` | Still-frame meter: how much the picture changes every 0.5 s, against the reference. |
 | `checks/smooth_camera.py` | Smooth-camera test: one bell per move, no shakes, no sudden zooms, never dead. |
 | `starter/checks/collisions.ts` | Collision check on every frame without rendering (props, hands, bodies). |
 | `blender/` | Blender (pro) route: `build_shot.py` rebuilds the same shot from `direction.json` and renders it in Cycles, headless. |
@@ -34,7 +34,7 @@ Setup: Node 18+, `cd starter && npm install`, preview with `npx remotion studio`
 - Ask the user for 10-30 reference shorts on disk (they download them; never stream-watch).
 - Extract FULL frames (not crops) for every kind of shot the story needs: close faces, the main room, night, trees, crowds.
 - Measure brightness, colour and shadow darkness (`reference/STYLE_NUMBERS.md` has the method and our numbers).
-- Run `python checks/quieto.py ref <folder>` once to get the motion thresholds from their hooks.
+- Run `python checks/still_frame.py ref <folder>` once to get the motion thresholds from their hooks.
 - From now on every frame you make is judged NEXT TO THEIRS at the same size. If it does not hold up there, the user never sees it.
 - Copy HOW they do things (counts, light, timing), never their characters, scripts, shots or gags.
 - Example of measuring saving work: a "royal court of 40 servants" is, in the reference, 3 characters and one uniform copied. Build one and copy it.
@@ -76,9 +76,9 @@ Run all three before showing anything:
 ```
 npx tsx checks/collisions.ts                    (in starter/)  -> NO COLLISIONS
 python checks/smooth_camera.py out/shot.mp4                    -> PASS
-python checks/quieto.py out/shot.mp4                           -> FAILS 0
+python checks/still_frame.py out/shot.mp4                           -> FAILS 0
 ```
-- **Never satisfy a number with fake motion.** If `quieto` is low, add ACTING (a bigger physical action of the protagonist, reactions), never camera shakes or sudden zooms; `smooth_camera` will fail you if you try.
+- **Never satisfy a number with fake motion.** If `still_frame` is low, add ACTING (a bigger physical action of the protagonist, reactions), never camera shakes or sudden zooms; `smooth_camera` will fail you if you try.
 - Hand Claude what makes the number, not the number: "their camera never shakes; every move speeds up, peaks once and slows down".
 - Every new mistake the user finds becomes a new rule in `NOTES.md` and, if it can be measured, a new check. Examples: hands never change colour; orange + blue light both weak in green make purple walls, so push them to yellow and cyan; a prop went through another prop, so every shot runs the collision check.
 
@@ -92,7 +92,7 @@ python checks/quieto.py out/shot.mp4                           -> FAILS 0
 
 ## Starter exercise (do this first with a new user)
 Render the starter hook (`npx remotion render Hook out/hook.mp4 --scale=0.5`) and run the three checks.
-Collisions and camera pass. `quieto` shows `<MED` in the first 3 s: the hook is calmer than the reference.
+Collisions and camera pass. `still_frame` shows `<MED` in the first 3 s: the hook is calmer than the reference.
 Fix it the right way (bigger chewing cycle, the executioner's laugh, the official's reaction earlier), never with shakes,
 until all three pass. That loop - check, find the real cause, fix, re-check - is the whole method.
 
@@ -102,7 +102,7 @@ shadows, glossy lacquer and a polished floor, at the same camera and timing as t
 1. `cd starter && npm run export-direction` (bakes `direction.ts` to `blender/direction.json` + `blender/tex/`).
 2. Test frames: `blender -b -P blender/build_shot.py -- --frames 1,41,110 --res 540x960 --out out/blender/`;
    put them next to the three.js frames and the reference; tune light with `--look` only if needed.
-3. Whole shot at 540x960 (`--frames 1-120`), run `smooth_camera.py` and `quieto.py` on `out/blender/hook_blender.mp4`,
+3. Whole shot at 540x960 (`--frames 1-120`), run `smooth_camera.py` and `still_frame.py` on `out/blender/hook_blender.mp4`,
    then the final at `--res 1080x1920`. Measured: ~0.6-1 s/frame at 540x960, ~2.5 s/frame at 1080x1920 (RTX 3060 Ti).
 Details and options: `blender/README.md`. Needs Blender 5.0+.
 

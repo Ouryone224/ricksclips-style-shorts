@@ -56,7 +56,7 @@ Quick measure (Python): convert to Lab with OpenCV (`cv2.cvtColor(img, cv2.COLOR
 | Angle | high angle to show a situation in a place; low angle for a physical feat; eye height for reactions |
 | Shake p90 | 0.3-2.5 px/f^2 inside slow moves (i.e. none you can see) |
 
-## Motion amount (checks/quieto.py, 29 reference hooks)
+## Motion amount (checks/still_frame.py, 29 reference hooks)
 | Window | p10 | median |
 |---|---|---|
 | 1 s | 5.27 | 12.23 |

@@ -23,7 +23,7 @@ never "looks fine". Copy this table into the shot's folder and fill the last col
 | 13 | Smooth, wide to close, one trajectory per stretch, never fixed, no shakes or zoom hits (max one 1-frame accent on a real impact) | smooth_camera.py PASS | |
 | 13a | Angle with intention (low if someone threatens, over the shoulder if one looks at another); characters move through the set with a reason | one line of reason per move | |
 | 13b | Objects and bodies have weight: anticipation, arc, overshoot, settle; nothing jumps pose; held things don't cover the face | strip | |
-| 14 | Motion per window >= reference p10; first 3 s of the hook >= the median; frame 0 already moving and works as a thumbnail | quieto.py FAILS 0 | |
+| 14 | Motion per window >= reference p10; first 3 s of the hook >= the median; frame 0 already moving and works as a thumbnail | still_frame.py FAILS 0 | |
 | 15 | Something new to look at every 1-1.5 s | second-by-second table | |
 | **Set, colour and light** | | | |
 | 16 | Colour like theirs material by material (stone, lacquer, gold, wood, skin in light and in shadow): ±5 L, ±6 a/b; no purple or dirty pink | Lab of 3 samples per material | |

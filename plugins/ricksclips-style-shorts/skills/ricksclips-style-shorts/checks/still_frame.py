@@ -1,12 +1,12 @@
-"""quieto.py — the still-frame meter ("quieto" is Spanish for "still").
+"""still_frame.py — the still-frame meter.
 
 Scores how much the picture changes, every 1 s and every 0.5 s (mean grey difference between
 consecutive frames, sampled at 15 fps on a 135x240 copy). In the reference style something moves
 every half second; a dead stretch kills retention, above all in the first 3 seconds.
 
-  python quieto.py ref <folder_with_reference_mp4s>   -> measures the first 8 s of each reference short
-                                                         and saves the thresholds to quieto_ref.json
-  python quieto.py <your_video.mp4> [from-to seconds] [--freeze "f0-f1,..."]
+  python still_frame.py ref <folder_with_reference_mp4s>   -> measures the first 8 s of each reference short
+                                                         and saves the thresholds to still_frame_ref.json
+  python still_frame.py <your_video.mp4> [from-to seconds] [--freeze "f0-f1,..."]
                                                        -> table per second / half second, LOW marks, FAILS count
 
 Without your own reference folder it uses the numbers measured on 29 reference hooks:
@@ -51,12 +51,12 @@ def ref(folder):
         s1 += windows(d, FPS); s05 += windows(d, FPS // 2)
     R = {"videos": len(vs), "p10_1s": round(float(np.percentile(s1, 10)), 2), "med_1s": round(float(np.median(s1)), 2),
          "p10_05s": round(float(np.percentile(s05, 10)), 2), "med_05s": round(float(np.median(s05)), 2)}
-    json.dump(R, open(os.path.join(HERE, "quieto_ref.json"), "w"), indent=1)
+    json.dump(R, open(os.path.join(HERE, "still_frame_ref.json"), "w"), indent=1)
     print(json.dumps(R))
 
 
 def measure(v, args):
-    p = os.path.join(HERE, "quieto_ref.json")
+    p = os.path.join(HERE, "still_frame_ref.json")
     R = json.load(open(p)) if os.path.exists(p) else DEFAULT
     t0, t1 = 0.0, None
     if args and "-" in args[0] and not args[0].startswith("--"):

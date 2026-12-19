@@ -38,7 +38,7 @@ A full range also writes `DIR/hook_blender.mp4` (needs ffmpeg on PATH). Times go
 Then run the same checks as the three.js route:
 ```
 python checks/smooth_camera.py out/blender/hook_blender.mp4
-python checks/quieto.py out/blender/hook_blender.mp4
+python checks/still_frame.py out/blender/hook_blender.mp4
 ```
 
 ## What Claude does

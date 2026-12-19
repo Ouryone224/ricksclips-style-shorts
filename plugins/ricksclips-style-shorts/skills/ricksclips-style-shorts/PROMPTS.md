@@ -4,7 +4,7 @@ Start every session with:
 > Use the ricksclips-style-shorts skill. Read SKILL.md, PROMPTS.md, reference/STYLE_NUMBERS.md and reference/GATE.md first. My story is: [one paragraph].
 
 ## Step 1 - Measure them
-> I put [N] reference shorts in [folder]. Pull full frames, not crops, for every kind of shot my story needs: faces up close, [the main location], night, trees, a crowd. Measure how bright, how colourful and how dark the shadows are, and compare with reference/STYLE_NUMBERS.md. Then run checks/quieto.py ref on the folder.
+> I put [N] reference shorts in [folder]. Pull full frames, not crops, for every kind of shot my story needs: faces up close, [the main location], night, trees, a crowd. Measure how bright, how colourful and how dark the shadows are, and compare with reference/STYLE_NUMBERS.md. Then run checks/still_frame.py ref on the folder.
 
 > From now on, judge every frame we make right next to the matching reference frame, at the same size. If it doesn't hold up there, don't show it to me.
 
@@ -45,9 +45,9 @@ Start every session with:
 > The hook: frame 0 already mid-action, one protagonist doing a physical action in cycles, he looks at the lens. The camera makes one smooth push from wide to close and reveals [what is at stake] on the word "[word]".
 
 ## Step 6 - Checks (and the cheat to watch for)
-> Run checks/quieto.py, checks/smooth_camera.py and starter/checks/collisions.ts on [shot]. Show me the numbers and a strip with one frame every 0.5 s next to the reference.
+> Run checks/still_frame.py, checks/smooth_camera.py and starter/checks/collisions.ts on [shot]. Show me the numbers and a strip with one frame every 0.5 s next to the reference.
 
-> quieto is low. Don't add camera shakes or zooms. Their camera never shakes: every move speeds up, peaks once and slows down. Get the motion from the acting: a bigger physical action of the protagonist and reactions of the others.
+> still_frame is low. Don't add camera shakes or zooms. Their camera never shakes: every move speeds up, peaks once and slows down. Get the motion from the acting: a bigger physical action of the protagonist and reactions of the others.
 
 > [Describe the mistake]. Fix it, then turn it into a rule in NOTES.md and, if it can be measured, into a check that runs on every shot.
 

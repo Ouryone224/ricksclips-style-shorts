@@ -11,7 +11,7 @@ the measured numbers and the three checks that catch Claude's mistakes before yo
 - `reference/GATE.md` - the 27-row quality gate every shot must pass before you look at it.
 - `templates/` - one sheet per short, the numbered notes list, the gag direction sheet.
 - `starter/` - a working Remotion + three.js project: card puppet with cylinder-wrapped clothes and light-following face shadow, a palace hall built from functions with real lamp lights, timing helpers, a 4-second hook.
-- `checks/quieto.py` - still-frame meter. `checks/smooth_camera.py` - smooth-camera test. `starter/checks/collisions.ts` - collision check on every frame.
+- `checks/still_frame.py` - still-frame meter. `checks/smooth_camera.py` - smooth-camera test. `starter/checks/collisions.ts` - collision check on every frame.
 - `blender/` - the Blender (pro) route: the same shot rebuilt and rendered in Cycles, headless.
 
 ## Install
@@ -39,7 +39,7 @@ npm run preview          # renders out/hook_half.mp4
 npm run collisions       # NO COLLISIONS
 pip install numpy opencv-python
 python <skill folder>/checks/smooth_camera.py out/hook_half.mp4
-python <skill folder>/checks/quieto.py out/hook_half.mp4
+python <skill folder>/checks/still_frame.py out/hook_half.mp4
 ```
 Then tell Claude: "Use the ricksclips-style-shorts skill. My story is: ..."
 

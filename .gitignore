@@ -2,4 +2,4 @@ node_modules/
 out/
 *.mp4
 __pycache__/
-quieto_ref.json
+still_frame_ref.json
