@@ -23,7 +23,7 @@ export const STAGE = { at: [1.2, -1.0] as [number, number], look: [-1, -0.42] as
 /** Plain sea: one blue-green with a fine ripple (no painted commas yet: that is one of the fixes the tutorial makes). */
 function seaTexture() {
   const S = info.light.sea, [c, g] = makeCanvas(1024, 1024);
-  g.fillStyle = "#3f8f9c"; g.fillRect(0, 0, 1024, 1024);
+  g.fillStyle = "#6fa6aa"; g.fillRect(0, 0, 1024, 1024);
   g.strokeStyle = "rgba(220,240,240,0.10)"; g.lineWidth = 2;
   for (let i = 0; i < 900; i++) { const x = hash(i + 5) * 1024, y = hash(i + 77) * 1024, w = 6 + 14 * hash(i * 2.1); g.beginPath(); g.moveTo(x - w, y); g.lineTo(x + w, y); g.stroke(); }
   const t = new THREE.CanvasTexture(c as HTMLCanvasElement); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
@@ -38,7 +38,7 @@ function skyCylinder(tex: THREE.Texture, R: number) {
   }
   for (let i = 0; i < seg; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false })); // the sky goes through the tone mapping like everything else
+  const m = new THREE.Mesh(g, paleSky(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false }))); // the sky goes through the tone mapping like everything else
   m.position.set(P.eye[0], P.eye[1], P.eye[2]); m.userData.sky = true; m.frustumCulled = false;
   return m;
 }
@@ -68,12 +68,24 @@ function shipLantern(scene: THREE.Object3D, x: number, y: number, z: number, lig
   return { g, L };
 }
 
+/** v1 sky: the panorama washed out towards a pale grey-white. */
+function paleSky(m: THREE.MeshBasicMaterial) {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+      { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(mix(vec3(l), diffuseColor.rgb, 0.6), vec3(0.9, 0.93, 0.95), 0.2); }`);
+  };
+  return m;
+}
+
+/** The v1 light: what the first version of the rum deck looked like (flat, greyish, washed-out). */
+export const FLAT = { sun: "#ffffff", sunPower: 1.6, sky: "#dfe3e6", ground: "#6d655d", fill: 1.5, haze: "#e4ecef", hazeNear: 250, hazeFar: 1600 };
+
 /** The deck's paint as it first comes in: untreated, about a third of the saturation of the finished set (DECK_SAT). A later prompt grades it. */
-export const DECK_SAT = 0.3;
+export const DECK_SAT = 0.4;
 function rawPaint(m: THREE.MeshStandardMaterial) {
   m.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
-      { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, ${DECK_SAT.toFixed(2)}); }`);
+      { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, ${DECK_SAT.toFixed(2)}) * vec3(0.64, 0.62, 0.6); }`);
   };
 }
 
@@ -90,7 +102,8 @@ function solidName(s: { name: string; min: number[]; max: number[] }) {
 
 export function buildDeck() {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#cfe0ea"); // no distance haze yet (finishing pass: a later prompt)
+  scene.background = new THREE.Color(FLAT.haze);
+  scene.fog = new THREE.Fog(FLAT.haze, FLAT.hazeNear, FLAT.hazeFar); // v1: a white haze swallows the horizon
 
   // the deck frame under the stage
   const deck = new THREE.Group();
@@ -104,7 +117,7 @@ export function buildDeck() {
     trackAsset(new GLTFLoader().loadAsync(url("deck.glb")).then((gltf) => {
       gltf.scene.traverse((o) => {
         const m = o as THREE.Mesh; if (!m.isMesh) return;
-        if (m.name.startsWith("ink_")) { m.material = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }); m.castShadow = false; m.receiveShadow = false; }
+        if (m.name.startsWith("ink_")) { m.visible = false; m.userData.hidden = true; m.material = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }); m.castShadow = false; m.receiveShadow = false; }
         else { m.castShadow = m.receiveShadow = true; const mm = m.material as THREE.MeshStandardMaterial; if (mm.map) mm.map.anisotropy = 8; rawPaint(mm); }
       });
       deck.add(gltf.scene);
@@ -126,12 +139,12 @@ export function buildDeck() {
 
   // LIGHT, the afternoon of the rum short: one sun with crisp shadows, a sky fill, and the warm lanterns
   const Lp = info.light.puppet;
-  const sun = new THREE.DirectionalLight(Lp.principal.color, Lp.principal.fuerza * 0.9);
+  const sun = new THREE.DirectionalLight(FLAT.sun, FLAT.sunPower); // v1: one flat white light (no warm sun yet)
   sun.position.set(...(Lp.principal.dir.map((v) => v * 30) as [number, number, number])); sun.target.position.set(0, 0, 0);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.radius = 3;
   Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 70 });
   deck.add(sun, sun.target);
-  scene.add(new THREE.HemisphereLight(Lp.ambiente, "#6a5038", 1.1));
+  scene.add(new THREE.HemisphereLight(FLAT.sky, FLAT.ground, FLAT.fill)); // v1: a strong grey fill flattens the shadows
   // the deck's own lanterns on the rails (glow + a soft unshadowed light each)
   for (const [x, y, z] of info.lanterns) shipLantern(deck, x, y + 0.4, z, { power: 2, shadow: false });
 

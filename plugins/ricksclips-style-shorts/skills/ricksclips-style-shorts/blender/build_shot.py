@@ -46,6 +46,7 @@ os.makedirs(OUT, exist_ok=True)
 LOOK = {"lamp": 5.5, "key": 6.0, "sky": 0.3, "exposure": 0.25, "sat": 1.2, "floor_rough": 0.66, "bloom": 0.5,
         "face": 2.4, "key_soft": 0.55, "lamp_soft": 0.08, "haze": 0.012, "shell": 3.0,
         "sun": 1.6, "sun_angle": 2.0, "sky_pano": 1.0, "mist": 0.25, "mist_start": 4.0, "mist_depth": 14.0, "ao": 0.45, "contact": 0.55, "edge_blur": 0.005, "glow_thr": 2.5, "floor_sat": 0.72}
+LOOK.update(D.get("look", {}))   # the shot can override the look (the starter ships its v1 look: flat, grey, no bloom)
 FILL = "#8f9cb0"        # cool, neutral fill from below (replaces the hemisphere's violet: no purple cast)
 HAZE = "#a88470"        # warm light haze: far things fade into lamp-lit air (depth)
 for kv in (opt("--look", "") or "").split(","):
@@ -241,7 +242,12 @@ def make_sky(md):
     m = bpy.data.materials.new("sky"); nt = m.node_tree; nt.nodes.clear()
     out = node(nt, "ShaderNodeOutputMaterial", (400, 0)); ti, _ = tex_chain(nt, md)
     em = node(nt, "ShaderNodeEmission", (100, 0)); em.inputs["Strength"].default_value = LOOK["sky_pano"]
-    nt.links.new(ti.outputs["Color"], em.inputs["Color"]); nt.links.new(em.outputs[0], out.inputs["Surface"])
+    src = ti.outputs["Color"]
+    if "sky_sat" in LOOK:                                     # washed-out sky (v1): less colour, a little towards white
+        hs_ = node(nt, "ShaderNodeHueSaturation", (-100, 150)); hs_.inputs["Saturation"].default_value = LOOK["sky_sat"]; nt.links.new(src, hs_.inputs["Color"])
+        mw = node(nt, "ShaderNodeMix", (0, 150), data_type="RGBA"); mw.inputs[0].default_value = LOOK.get("sky_white", 0.0)
+        nt.links.new(hs_.outputs["Color"], mw.inputs[6]); mw.inputs[7].default_value = (0.8, 0.86, 0.9, 1); src = mw.outputs[2]
+    nt.links.new(src, em.inputs["Color"]); nt.links.new(em.outputs[0], out.inputs["Surface"])
     return m
 
 
@@ -319,7 +325,7 @@ if D.get("deck"):
     new = [o for o in bpy.data.objects if o not in before]
     root = bpy.data.objects.new("deck", None); col_set.objects.link(root)
     root.matrix_world = M(D["deck"]["matrix"]) @ C.inverted()   # glTF is already Z-up: undo C on the right
-    ink = make_ink({"color": D["deck"]["ink"]})
+    ink = make_ink({"color": D["deck"]["ink"] or "#24120a"})
     for o in new:
         for c in list(o.users_collection): c.objects.unlink(o)
         col_set.objects.link(o)
@@ -331,10 +337,12 @@ if D.get("deck"):
                 bsdf = next((n for n in mt.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
                 if not bsdf: continue
                 lk = bsdf.inputs["Base Color"].links
-                hsn = mt.node_tree.nodes.new("ShaderNodeHueSaturation"); hsn.inputs["Saturation"].default_value = D["deck"].get("saturation", 1.0)
+                hsn = mt.node_tree.nodes.new("ShaderNodeHueSaturation"); hsn.inputs["Saturation"].default_value = D["deck"].get("saturation", 1.0); hsn.inputs["Value"].default_value = D["deck"].get("value", 1.0)
                 if lk: mt.node_tree.links.new(lk[0].from_socket, hsn.inputs["Color"])
                 else: hsn.inputs["Color"].default_value = bsdf.inputs["Base Color"].default_value
                 mt.node_tree.links.new(hsn.outputs["Color"], bsdf.inputs["Base Color"]); mt["raw_paint"] = 1
+        if o.type == "MESH" and o.name.startswith("ink_") and not D["deck"].get("ink"):   # shipped without outlines on the world
+            o.hide_render = True; o.hide_viewport = True; continue
         if o.type == "MESH" and o.name.startswith("ink_"):
             o.data.materials.clear(); o.data.materials.append(ink)
             o.visible_shadow = o.visible_diffuse = o.visible_glossy = o.visible_transmission = o.visible_volume_scatter = False

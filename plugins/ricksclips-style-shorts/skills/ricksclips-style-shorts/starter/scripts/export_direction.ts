@@ -132,7 +132,8 @@ async function main() {
     about: "Baked from starter/src/direction.ts by `npm run export-direction`. three.js coordinates (Y up, metres). Matrices: 12 numbers = 3x3 basis columns + translation.",
     fps: 30, duration: DURATION, width: 1080, height: 1920, cameraIndexOrder: "per frame",
     background: hex(scene.background as THREE.Color), fog: fog ? { color: hex(fog.color), near: fog.near, far: fog.far } : null,
-    deck: { file: "starter/assets/deck.glb", matrix: mat12(W.set.deck.matrixWorld), ink: "#24120a", saturation: DECK_SAT },
+    deck: { file: "starter/assets/deck.glb", matrix: mat12(W.set.deck.matrixWorld), ink: null, saturation: DECK_SAT, value: 0.63 }, // v1: no outlines on the world yet; paint greyed and darkened like world.ts rawPaint
+    look: { sat: 0.95, floor_sat: 0.4, exposure: -0.15, bloom: 0.0, haze: 0.0, sky_sat: 0.6, sky_white: 0.2, sun: 1.0 }, // the v1 look the starter ships with (flat, grey); a later prompt finishes it
     lights, glows, materials: [...mats.values()], geometries: [...geos.values()], meshes,
     castOrder: dyn.map((d) => d.rec.name), frames,
   };
