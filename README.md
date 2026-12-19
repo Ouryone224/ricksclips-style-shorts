@@ -12,6 +12,7 @@ the measured numbers and the three checks that catch Claude's mistakes before yo
 - `templates/` - one sheet per short, the numbered notes list, the gag direction sheet.
 - `starter/` - a working Remotion + three.js project: card puppet with cylinder-wrapped clothes and light-following face shadow, a palace hall built from functions with real lamp lights, timing helpers, a 4-second hook.
 - `checks/quieto.py` - still-frame meter. `checks/smooth_camera.py` - smooth-camera test. `starter/checks/collisions.ts` - collision check on every frame.
+- `blender/` - the Blender (pro) route: the same shot rebuilt and rendered in Cycles, headless.
 
 ## Install
 The skill lives in `plugins/ricksclips-style-shorts/skills/ricksclips-style-shorts/`.
@@ -41,6 +42,16 @@ python <skill folder>/checks/smooth_camera.py out/hook_half.mp4
 python <skill folder>/checks/quieto.py out/hook_half.mp4
 ```
 Then tell Claude: "Use the ricksclips-style-shorts skill. My story is: ..."
+
+## Blender (pro) route
+Same direction file, but Claude builds the shot in Blender. You never touch Blender. It runs in the background.
+```
+cd starter && npm run export-direction        # bakes direction.ts to blender/direction.json
+blender -b -P blender/build_shot.py -- --frames 1-120 --res 540x960 --out out/blender/
+```
+Cycles on the GPU (20 spp, OIDN denoise): real bounced light, soft shadows, a polished floor that reflects the lamps.
+About 0.6-0.9 s/frame at 540x960 and 2-2.5 s/frame at 1080x1920 on an RTX 3060 Ti. Needs Blender 5.0+.
+See `blender/README.md`.
 
 ## Read this before you start
 The skill gives you the method, the numbers and the tools. It does NOT press a button and give you a finished short.

@@ -23,6 +23,7 @@ A passing number is NOT an approval: always look at the frames next to the refer
 | `checks/quieto.py` | Still-frame meter: how much the picture changes every 0.5 s, against the reference. |
 | `checks/smooth_camera.py` | Smooth-camera test: one bell per move, no shakes, no sudden zooms, never dead. |
 | `starter/checks/collisions.ts` | Collision check on every frame without rendering (props, hands, bodies). |
+| `blender/` | Blender (pro) route: `build_shot.py` rebuilds the same shot from `direction.json` and renders it in Cycles, headless. |
 
 Setup: Node 18+, `cd starter && npm install`, preview with `npx remotion studio`, render with
 `npx remotion render Hook out/hook.mp4`. Checks need Python 3 with `numpy opencv-python` and ffmpeg on PATH.
@@ -93,6 +94,16 @@ Render the starter hook (`npx remotion render Hook out/hook.mp4 --scale=0.5`) an
 Collisions and camera pass. `quieto` shows `<MED` in the first 3 s: the hook is calmer than the reference.
 Fix it the right way (bigger chewing cycle, the executioner's laugh, the official's reaction earlier), never with shakes,
 until all three pass. That loop - check, find the real cause, fix, re-check - is the whole method.
+
+## Blender (pro) route
+Same direction file, rendered by Blender in the background (the user never opens Blender). Real bounced light, soft
+shadows, glossy lacquer and a polished floor, at the same camera and timing as the three.js render.
+1. `cd starter && npm run export-direction` (bakes `direction.ts` to `blender/direction.json` + `blender/tex/`).
+2. Test frames: `blender -b -P blender/build_shot.py -- --frames 1,41,110 --res 540x960 --out out/blender/`;
+   put them next to the three.js frames and the reference; tune light with `--look` only if needed.
+3. Whole shot at 540x960 (`--frames 1-120`), run `smooth_camera.py` and `quieto.py` on `out/blender/hook_blender.mp4`,
+   then the final at `--res 1080x1920`. Measured: ~0.6-0.9 s/frame at 540x960, ~2-2.5 s/frame at 1080x1920 (RTX 3060 Ti).
+Details and options: `blender/README.md`. Needs Blender 5.0+.
 
 ## Rules that never change
 - 1080x1920, 30 fps. Full figures at 25-50 % of the frame height in story shots; dialogue figure 34-44 % of the height.
