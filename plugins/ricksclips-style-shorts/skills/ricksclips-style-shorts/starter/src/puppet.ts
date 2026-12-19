@@ -2,8 +2,9 @@
 // - The head is a flat card that ALWAYS faces the camera. Faces swap in 1 frame and hold (never in-betweened).
 // - The card is lit by the real scene lights through a bent normal, so its shadow side follows the lamps
 //   as it walks past them, it receives world shadows and casts a card-shaped shadow.
-// - The body is a half cylinder: the clothes are drawn wrapped around it, so when the body turns,
-//   the pattern slides around it (volume without being 3D). The body turns "like a door".
+// - The body is a flattened cylinder (a thick card): the clothes are painted on it and turn WITH it.
+//   yaw really rotates everything below the head (torso, clothes, arms, hips, legs, feet) like a door
+//   on its vertical axis, so in profile it narrows with perspective and the lamp-lit side changes. The head keeps facing you.
 // - A fixed glossy highlight ("the shine") is painted on the head, hair and clothes, like the reference.
 import * as THREE from "three";
 import { makeCanvas } from "./anim";
@@ -145,6 +146,7 @@ function shadowMats(tex: THREE.Texture) {
 export class Puppet {
   group = new THREE.Group();     // placed on the floor, yaw toward camera every frame
   private card = new THREE.Group();
+  private torso = new THREE.Group(); // everything below the head: turns with yaw
   private head: THREE.Mesh;
   private body: THREE.Mesh;
   private arms: { up: THREE.Mesh; lo: THREE.Mesh; hand: THREE.Mesh; pivot: THREE.Group; elbow: THREE.Group }[] = [];
@@ -168,21 +170,20 @@ export class Puppet {
 
     this.robeTex = new THREE.CanvasTexture(drawRobe(o));
     this.robeTex.colorSpace = THREE.SRGBColorSpace; this.robeTex.wrapS = THREE.RepeatWrapping;
-    // half cylinder facing the camera; the texture shows half of the wrapped robe
+    // full cylinder, flattened front-to-back: the whole wrapped robe (front opening in the middle of the texture faces +z)
     const bodyH = H * 0.46, r = H * 0.17 * W;
-    const geo = new THREE.CylinderGeometry(r * 0.78, r * 1.28, bodyH, 40, 1, true, -Math.PI / 2, Math.PI); // robe flares to the hem
-    this.robeTex.repeat.set(0.5, 1);
+    const geo = new THREE.CylinderGeometry(r * 0.78, r * 1.28, bodyH, 48, 1, false, -Math.PI, Math.PI * 2); // robe flares to the hem
     this.body = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: this.robeTex, emissiveMap: this.robeTex, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.12, side: THREE.DoubleSide }));
     this.body.position.y = H * 0.33; this.body.castShadow = true; this.body.receiveShadow = true;
-    this.body.scale.z = 0.35; // flattened: still a card, not a 3D doll
+    this.body.scale.z = 0.38; // flattened: still a card, so in profile it reads as a thin side, not a doll
 
     // legs: thin ink sticks with small feet, planted on the floor
     const legM = new THREE.MeshLambertMaterial({ color: INK });
     for (const sx of [-1, 1]) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(H * 0.016, H * 0.016, H * 0.12, 8), legM);
-      leg.position.set(sx * r * 0.4, H * 0.06, 0); leg.castShadow = true; this.card.add(leg);
+      leg.position.set(sx * r * 0.4, H * 0.06, 0); leg.castShadow = true; this.torso.add(leg);
       const foot = new THREE.Mesh(new THREE.SphereGeometry(H * 0.035, 12, 8), legM);
-      foot.scale.set(1.5, 0.6, 1); foot.position.set(sx * r * 0.45, H * 0.012, 0.02); foot.castShadow = true; this.card.add(foot);
+      foot.scale.set(1, 0.6, 1.7); foot.position.set(sx * r * 0.4, H * 0.012, H * 0.03); foot.castShadow = true; this.torso.add(foot); // toes point where the body faces: sideways in profile
     }
     // arms: sleeve (robe colour) + dot hand
     const sleeve = new THREE.MeshLambertMaterial({ color: o.robe });
@@ -195,10 +196,11 @@ export class Puppet {
       const hand = new THREE.Mesh(new THREE.SphereGeometry(H * 0.052, 16, 12), skinM); hand.position.y = -H * 0.15; // round dot hand
       const hg = new THREE.Group(); hg.position.copy(hand.position);
       for (const m of [up, lo, hand]) m.castShadow = true;
-      elbow.add(lo, hand, hg); pivot.add(up, elbow); this.card.add(pivot);
+      elbow.add(lo, hand, hg); pivot.add(up, elbow); this.torso.add(pivot); // near arm swings in front, far arm goes behind
       this.arms.push({ up, lo, hand, pivot, elbow }); this.hand.push(hg);
     }
-    this.card.add(this.body, this.head);
+    this.torso.add(this.body);
+    this.card.add(this.torso, this.head);
     // INK OUTLINE on body and sleeves (inverted hull): the hand-drawn contour of the reference style
     const ink = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
     const hull = (m: THREE.Mesh, k: number) => { const o = new THREE.Mesh(m.geometry, ink); o.scale.setScalar(k); m.add(o); };
@@ -226,8 +228,7 @@ export class Puppet {
     const cp = camera.getWorldPosition(new THREE.Vector3());
     this.group.rotation.y = Math.atan2(cp.x - wp.x, cp.z - wp.z); // card faces camera (Z only, like a turntable)
     const yaw = p.yaw ?? 0;
-    this.robeTex.offset.x = 0.25 - yaw / (Math.PI * 2);           // the pattern slides around the cylinder
-    this.body.scale.x = 0.62 + 0.38 * Math.abs(Math.cos(yaw));    // turns like a door
+    this.torso.rotation.y = yaw; // a real turn: body, clothes, arms, hips, legs and feet rotate together; the head stays
     this.card.rotation.x = p.lean ?? 0;
     this.card.scale.set(p.sx ?? 1, p.sy ?? 1, 1);
     this.head.rotation.z = p.headTilt ?? 0;
