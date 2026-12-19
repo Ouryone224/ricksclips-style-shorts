@@ -1,6 +1,6 @@
 {
   "name": "ricksclips-style-shorts",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Make Ricks Clips style animated shorts with Claude: workflow, prompts, measured style numbers, 27-row quality gate, starter project, 3 checks and a Blender (Cycles) render route.",
   "author": { "name": "WinkLore" }
 }

@@ -7,6 +7,14 @@ import { Puppet, type Face } from "./puppet";
 import { hit, idle, lerp, span, wobble } from "./anim";
 
 export const DURATION = 120;
+
+/** The props you can drag in Remotion Studio (schema in Root.tsx). The defaults give the shot exactly as designed. */
+export type ShotProps = {
+  bodyTurn: number;    // 0..1: turns the gardener's body like a door (the head keeps facing you, the robe pattern slides)
+  lampX: number;       // X of the left lantern in metres: the face shadows follow it
+  cameraAngle: number; // degrees: orbits the camera around what it looks at
+};
+export const DEFAULT_PROPS: ShotProps = { bodyTurn: 0, lampX: -1.5, cameraAngle: 0 };
 const DROP = 27;           // first frame of the sword's anticipation
 const IMPACT = DROP + 7;   // the blade stops at the neck
 
@@ -42,19 +50,21 @@ export function makeWorld() {
 export type World = ReturnType<typeof makeWorld>;
 
 /** CAMERA: bell 1 (push in, f0-48), 1-frame accent on the impact, bell 2 (pull back to reveal, f70-112). */
-export function cameraAt(f: number, cam: THREE.PerspectiveCamera) {
+export function cameraAt(f: number, cam: THREE.PerspectiveCamera, p: ShotProps = DEFAULT_PROPS) {
   const a = span(f, -14, 66), b = span(f, 66, 116); // f0 is already mid-move // two bells back to back: the camera never rests
   const pos = new THREE.Vector3(lerp(0.9, 0.3, a), lerp(1.55, 1.15, a), lerp(6.6, 4.1, a));
   pos.lerp(new THREE.Vector3(-0.4, 1.7, 6.0), b);
   const look = new THREE.Vector3(lerp(0.45, 0.32, a), lerp(1.05, 0.92, a), 0.5).lerp(new THREE.Vector3(-0.3, 1.1, 0), b);
   pos.z -= 0.004 * f;                                    // slow drift: never a dead camera
+  if (p.cameraAngle) pos.sub(look).applyAxisAngle(new THREE.Vector3(0, 1, 0), (p.cameraAngle * Math.PI) / 180).add(look);
   cam.position.copy(pos); cam.lookAt(look);
   cam.fov = 42 * (1 - (f === IMPACT ? 0.022 : 0));      // 1-frame accent (+2.2 % zoom) on the impact
   cam.updateProjectionMatrix();
 }
 
 /** Every character, every frame. Each line has a reason in the scene. */
-export function direct(f: number, W: World, cam: THREE.Camera) {
+export function direct(f: number, W: World, cam: THREE.Camera, p: ShotProps = DEFAULT_PROPS) {
+  W.hall.setLampX(p.lampX);
   // EXECUTIONER: sword held high, anticipation, 2-frame drop, stops at the neck, the tip wobbles
   const h = hit(f, DROP, { antic: 5, act: 2, settle: 9, dip: 0.18, over: 0.06 });
   const up = 3.0 + 0.14 * Math.sin(f * 0.35);              // held overhead, swaying to threaten
@@ -72,6 +82,7 @@ export function direct(f: number, W: World, cam: THREE.Camera) {
   W.gardener.update(cam, {
     headDrop: 0.55 * turtle - (f > IMPACT + 22 ? 0.12 * span(f, IMPACT + 22, IMPACT + 30) : 0), sy: f < IMPACT ? 1 + 0.045 * Math.sin(f * 0.8) : 1 - 0.06 * turtle,
     armL: [-0.15 - 0.35 * turtle, 1.3 + 0.6 * turtle], armR: [0.15 + 0.35 * turtle, -1.3 - 0.6 * turtle], headTilt: f < IMPACT ? 0.09 * Math.sin(f * 0.4) : 0.04 * idle(f, 2), // chewing makes the head rock
+    yaw: 1.4 * p.bodyTurn, // the bodyTurn prop: 0 = facing you (the designed shot)
   });
 
   // OFFICIAL: reacts 9 frames after the impact (chain reaction), leans in and points

@@ -129,7 +129,10 @@ export function buildHall() {
   // LIGHT: two real lanterns (warm pools + shadows), a soft key from above, a violet-cool fill
   const lamps = [lantern(-1.5, 2.05, -0.3, scene, 9), lantern(2.7, 2.15, -0.7, scene, 8)];
   // lantern stands, so the lamps sit inside the shot
-  for (const [x, z] of [[-1.5, -0.3], [2.7, -0.7]]) { const st = box(0.06, 1.8, 0.06, woodM, x, 0.9, z); st.userData.solid = "lamp stand"; scene.add(st, box(0.4, 0.05, 0.4, woodM, x, 0.03, z)); }
+  const stands: THREE.Mesh[][] = [];
+  for (const [x, z] of [[-1.5, -0.3], [2.7, -0.7]]) { const st = box(0.06, 1.8, 0.06, woodM, x, 0.9, z); st.userData.solid = "lamp stand"; const foot = box(0.4, 0.05, 0.4, woodM, x, 0.03, z); stands.push([st, foot]); scene.add(st, foot); }
+  /** Slide the first lantern (and its stand) along X: the face shadows follow it. */
+  const setLampX = (x: number) => { lamps[0].parent!.position.x = x; for (const m of stands[0]) m.position.x = x; };
   const key = new THREE.SpotLight("#ffd9a8", 32, 18, 0.5, 0.6, 1.4);
   key.position.set(-1.5, 7, 4); key.target.position.set(0, 0.8, 0); key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.radius = 3;
@@ -152,5 +155,5 @@ export function buildHall() {
     }
     dust.geometry.attributes.position.needsUpdate = true;
   };
-  return { scene, lamps, key, table, updateDust };
+  return { scene, lamps, key, table, updateDust, setLampX };
 }

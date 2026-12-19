@@ -11,9 +11,9 @@ import { AbsoluteFill, useCurrentFrame } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { cameraAt, direct, makeWorld } from "./direction";
+import { cameraAt, direct, makeWorld, type ShotProps } from "./direction";
 
-const Scene: React.FC = () => {
+const Scene: React.FC<{ p: ShotProps }> = ({ p }) => {
   const f = useCurrentFrame();
   const { scene, camera, gl } = useThree();
   const W = useMemo(makeWorld, []);
@@ -23,17 +23,17 @@ const Scene: React.FC = () => {
   scene.background = W.hall.scene.background; scene.fog = W.hall.scene.fog;
   if (!scene.children.includes(W.hall.scene)) scene.add(W.hall.scene);
   const cam = camera as THREE.PerspectiveCamera;
-  cameraAt(f, cam);
-  direct(f, W, cam);
+  cameraAt(f, cam, p);
+  direct(f, W, cam, p);
   return null;
 };
 
-export const Shot: React.FC = () => (
+export const Shot: React.FC<ShotProps> = (p) => (
   // Colour like the reference: high contrast, saturated, warm, shadows without blue
   <AbsoluteFill style={{ backgroundColor: "#000" }}>
     <AbsoluteFill style={{ filter: "saturate(1.22) contrast(1.08) brightness(1.02)" }}>
       <ThreeCanvas width={1080} height={1920} shadows camera={{ fov: 42, near: 0.05, far: 100 }} gl={{ antialias: true, preserveDrawingBuffer: true }}>
-        <Scene />
+        <Scene p={p} />
       </ThreeCanvas>
     </AbsoluteFill>
     <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(20,8,16,0.38) 100%)" }} />
