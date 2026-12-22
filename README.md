@@ -1,4 +1,4 @@
-# Ricks Clips style shorts - free Claude skill
+# Ricks Clips style shorts - free skill for ChatGPT (GPT-6.3 Astra) and Claude
 
 The workflow from the video "How to Make Viral Ricks Clips Shorts With Claude Code", as a Claude skill.
 2D card characters in a lit 3D world, made 100 % with code (Remotion + three.js), with the prompts,
@@ -10,11 +10,27 @@ the measured numbers and the three checks that catch Claude's mistakes before yo
 - `reference/STYLE_NUMBERS.md` - measured targets: colour, light, framing, acting timing, camera.
 - `reference/GATE.md` - the 27-row quality gate every shot must pass before you look at it.
 - `templates/` - one sheet per short, the numbered notes list, the gag direction sheet.
-- `starter/` - a working Remotion + three.js project: card puppet with cylinder-wrapped clothes and light-following face shadow, the rum short's ship deck (`assets/deck.glb`) with real lantern lights, timing helpers, a 4-second hook.
+- `starter/` - a working Remotion + three.js project with the first five seconds of the rum short and the four-second tutorial shot. Both use camera-facing heads and cylinder-wrapped clothes.
 - `checks/still_frame.py` - still-frame meter. `checks/smooth_camera.py` - smooth-camera test. `starter/checks/collisions.ts` - collision check on every frame.
-- `blender/` - the Blender (pro) route: the same shot rebuilt and rendered in Cycles, headless.
+- `blender/` - the Blender (pro) route: the v1 tutorial shot rebuilt and rendered in Cycles, headless.
+
+## Choose the look
+
+Hook defaults to **final**, the rum pour and the approach to the gunship in daylight. Use the **look** prop in Studio or render the tutorial 4 version with
+`npx remotion still Hook out/tutorial.png --frame=60 --props=v1.json` from the starter folder.
+The [lighting and puppet recipe](plugins/ricksclips-style-shorts/skills/ricksclips-style-shorts/reference/FINAL_LOOK.md)
+includes the measurements and comparison method. See also the [asset credits](CREDITS.md).
 
 ## Install
+**Using ChatGPT (GPT-6.3 Astra)? Three steps, no terminal.**
+1. Download the ChatGPT app for your computer and sign in (ChatGPT Plus). Codex is already inside it.
+2. On this page click **Code**, then **Download ZIP**, and unzip it into a new folder.
+3. In the ChatGPT app open **Codex**, choose that folder and pick **GPT-6.3 Astra** in the model menu.
+
+Then type: `Use the ricksclips-style-shorts skill. Read its guides first.` and paste a prompt from `PROMPTS.md`.
+If your PC is missing a tool (Node, Python or FFmpeg), Astra tells you and offers to set it up.
+
+**Using Claude?** Same skill, same prompts:
 The skill lives in `plugins/ricksclips-style-shorts/skills/ricksclips-style-shorts/`.
 
 **Option A - as a plugin (2 commands).** In a terminal with Claude Code installed:
@@ -34,7 +50,7 @@ The files are copied to
 **Then the starter.** Copy the skill's `starter` folder to where you keep your projects (do not edit it inside the plugin cache).
 Install Node 18+, Python 3 and ffmpeg, then in that folder:
 ```
-npm install
+npm ci
 npm run preview          # renders out/hook_half.mp4
 npm run collisions       # NO COLLISIONS
 pip install numpy opencv-python
@@ -57,7 +73,7 @@ See `blender/README.md`.
 The skill gives you the method, the numbers and the tools. It does NOT press a button and give you a finished short.
 The quality comes from the loop: render, look at your frame next to the reference at the same size, run the checks,
 tell Claude exactly what is wrong ("what are they doing that we aren't?"), fix, check again. Expect several rounds per shot.
-Your first exercise is in SKILL.md: the starter hook passes two checks and fails the still-frame meter on purpose.
+Your first exercise is in SKILL.md: the v1 starter hook passes two checks and fails the still-frame meter on purpose.
 
 Nothing from Ricks Clips is included: no frames, characters or audio. You measure your own reference shorts (step 1).
 Not affiliated with Ricks Clips. MIT licence.

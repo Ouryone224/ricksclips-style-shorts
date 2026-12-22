@@ -6,7 +6,7 @@
     "studio": "remotion studio src/index.ts",
     "render": "remotion render src/index.ts Hook out/hook.mp4",
     "preview": "remotion render src/index.ts Hook out/hook_half.mp4 --scale=0.5",
-    "collisions": "tsx checks/collisions.ts",
+    "collisions": "tsc --module commonjs --moduleResolution node --outDir out/build && node out/build/checks/collisions.js",
     "export-direction": "tsx scripts/export_direction.ts"
   },
   "dependencies": {

@@ -31,7 +31,7 @@ Start every session with:
 > Check [the key object] against real photos. If it doesn't match, it doesn't go in.
 
 ## Step 4 - Characters
-> Make the characters as cards like starter/src/puppet.ts: the head always faces the camera, the body turns like a door, the clothes are drawn wrapped around a cylinder so the pattern slides when they turn, the face shadow follows the real lights, and the fixed shine is on every character in every frame.
+> Make the characters as cards like starter/src/puppet.ts: the head always faces the camera, the torso keeps the same outline, the clothes are drawn wrapped around a cylinder so the pattern slides when they turn, the face shadow follows the real lights, and the fixed shine is on every character in every frame.
 
 > The [servants] all have the same face. Same uniform, [8] different faces. Two neighbours are never identical.
 
@@ -57,6 +57,9 @@ Correction prompts that solved real problems:
 > The room came out purple. Orange lamps plus a blue fill, both weak in green, add up to purple. Push them toward yellow and cyan and measure the wall colour again.
 
 > [Prop] goes through [other prop] at frame [N]. Fix it and run the collision check on every shot from now on.
+
+Reference frames for the atmosphere (the "12 frames" prompt from the GPT-6.3 Astra video):
+> I added [12] frames from a professional [pirate-ship] short in [folder]. This is the target ATMOSPHERE and finish: match it as closely as possible. Study them first and write down what makes them look the way they do (light direction and colour, warm pools against cool blue, clean soft gradients, painted non-plastic materials, haze and light beams, outline, detail density). Then redo the shot with that atmosphere: same characters, same story, same timing. Use the frames only to study the look; never copy or show them.
 
 ## Step 7 - Sound and colour
 > Pin every sound effect to a frame, about 3 per second. One free music track, about 20 LU under the voice. Word-by-word captions, always on.

@@ -17,15 +17,18 @@ A passing number is NOT an approval: always look at the frames next to the refer
 |---|---|
 | `PROMPTS.md` | The exact prompts for every step, and the correction prompts. Read it with the user at the start. |
 | `reference/STYLE_NUMBERS.md` | Measured targets: colour, light, framing, acting timing, camera. Use these numbers, not taste. |
+| `reference/FINAL_LOOK.md` | Reproduce TRAMO1, its afternoon light, cloth projection and shine. Check the 150 frame pairs. |
 | `reference/GATE.md` | The single gate: 27 rows a shot must pass before anyone sees it. |
 | `templates/` | `ONE_SHEET.md` (the shot table), `NOTES.md` (numbered list of every note), `DIRECTION.md` (how to write a gag). |
-| `starter/` | Working Remotion + three.js project: card puppet (`puppet.ts`), the rum ship deck built once (`world.ts`, `assets/deck.glb`), timing helpers (`anim.ts`), a 4 s hook (`direction.ts`, `Shot.tsx`). |
+| `starter/` | Remotion + three.js. The five-second rum opening lives in `src/opening/`. The four-second tutorial uses `puppet.ts`, `world.ts`, `assets/deck.glb`, `anim.ts`, `direction.ts` and `Shot.tsx`. |
 | `checks/still_frame.py` | Still-frame meter: how much the picture changes every 0.5 s, against the reference. |
 | `checks/smooth_camera.py` | Smooth-camera test: one bell per move, no shakes, no sudden zooms, never dead. |
 | `starter/checks/collisions.ts` | Collision check on every frame without rendering (props, hands, bodies). |
-| `blender/` | Blender (pro) route: `build_shot.py` rebuilds the same shot from `direction.json` and renders it in Cycles, headless. |
+| `blender/` | Blender (pro) route: `build_shot.py` rebuilds the tutorial shot from `direction.json` and renders it in Cycles, headless. |
 
-Setup: Node 18+, `cd starter && npm install`, preview with `npx remotion studio`, render with
+The default look is `final`. Its camera and lights follow the film. Adjust `bodyTurn` to turn the captain’s clothes. The `lampX` and `cameraAngle` controls belong to `v1`. For tutorial 4 select `v1` in Studio or append `--props=v1.json` to a render.
+
+Setup: Node 18+, `cd starter && npm ci`, preview with `npx remotion studio`, render with
 `npx remotion render Hook out/hook.mp4`. Checks need Python 3 with `numpy opencv-python` and ffmpeg on PATH.
 
 ## The workflow (8 steps). Do them in order; never skip the checks.
@@ -56,7 +59,7 @@ Setup: Node 18+, `cd starter && npm install`, preview with `npx remotion studio`
 - Closed sets: no wall ever ends inside the camera's path.
 
 ### 4. Characters that feel 3D
-- Cards: the head ALWAYS faces the camera; the body only turns like a door (`starter/src/puppet.ts`).
+- Cards: the head ALWAYS faces the camera; the torso keeps its outline as the clothes turn (`starter/src/puppet.ts`).
 - Clothes are drawn wrapped around a cylinder, so a turn slides the pattern around (volume without 3D).
 - The face's shadow side comes from the real scene lights and moves as the character passes a lamp.
 - Every character has the fixed shine on head, hair and clothes, in every frame.
@@ -74,7 +77,7 @@ Setup: Node 18+, `cd starter && npm install`, preview with `npx remotion studio`
 ### 6. Turn every mistake into a check
 Run all three before showing anything:
 ```
-npx tsx checks/collisions.ts                    (in starter/)  -> NO COLLISIONS
+npm run collisions                    (in starter/)  -> NO COLLISIONS
 python checks/smooth_camera.py out/shot.mp4                    -> PASS
 python checks/still_frame.py out/shot.mp4                           -> FAILS 0
 ```
@@ -91,13 +94,13 @@ python checks/still_frame.py out/shot.mp4                           -> FAILS 0
 - Say what still loses to the reference, honestly, and make it the first note for the next short. At some point, deliver.
 
 ## Starter exercise (do this first with a new user)
-Render the starter hook (`npx remotion render Hook out/hook.mp4 --scale=0.5`) and run the three checks.
+Render the starter hook (`npx remotion render Hook out/hook.mp4 --scale=0.5 --props=v1.json`) and run the three checks. Use `npm run collisions -- v1` for the tutorial.
 Collisions and camera pass. `still_frame` shows `<MED` in the first 3 s: the hook is calmer than the reference.
 Fix it the right way (bigger chewing cycle, the swordsman's laugh, the captain's reaction earlier), never with shakes,
 until all three pass. That loop - check, find the real cause, fix, re-check - is the whole method.
 
 ## Blender (pro) route
-Same direction file, rendered by Blender in the background (the user never opens Blender). Real bounced light, soft
+The tutorial `v1` direction file, rendered by Blender in the background (the user never opens Blender). Real bounced light, soft
 shadows, glossy lacquer and a polished floor, at the same camera and timing as the three.js render.
 1. `cd starter && npm run export-direction` (bakes `direction.ts` to `blender/direction.json` + `blender/tex/`).
 2. Test frames: `blender -b -P blender/build_shot.py -- --frames 1,41,110 --res 540x960 --out out/blender/`;
