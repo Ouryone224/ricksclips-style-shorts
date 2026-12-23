@@ -4,6 +4,10 @@ The workflow from the video "How to Make Viral Ricks Clips Shorts With Claude Co
 2D card characters in a lit 3D world, made 100 % with code (Remotion + three.js), with the prompts,
 the measured numbers and the three checks that catch Claude's mistakes before you see them.
 
+## Docs added in this fork
+
+- [`docs/README.md`](docs/README.md) - reference board (moodboard) built from the repo assets, the filled storyboard « Bienvenue chez AMESE ! » (~60 s, 12 shots, French voice-over), and the 14 steps of the YouTube video with extracted frames.
+
 ## What you get
 - `SKILL.md` - the 8-step method Claude follows (measure, one sheet, world once, characters, acting and camera, checks, sound and colour, gate).
 - `PROMPTS.md` - every prompt from the video plus the correction prompts, ready to paste.
